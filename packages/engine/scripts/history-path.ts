@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -9,6 +10,26 @@ import path from "node:path";
 export function isInsideRepo(repo: string, file: string): boolean {
   const rel = path.relative(path.resolve(repo), path.resolve(file));
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+/**
+ * Resolve symlinks in the nearest existing ancestor of `p`, then append the
+ * components that do not exist yet. Lets a not-yet-created destination be
+ * compared by its real location.
+ */
+export function canonicalPath(p: string): string {
+  let current = path.resolve(p);
+  const rest: string[] = [];
+  for (;;) {
+    try {
+      return path.join(realpathSync(current), ...rest);
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return path.resolve(p);
+      rest.unshift(path.basename(current));
+      current = parent;
+    }
+  }
 }
 
 /**
@@ -29,7 +50,7 @@ export function historyPath(
     "history",
     `${name}-${headSha?.slice(0, 7) ?? "empty"}-${stamp}.json`,
   );
-  if (isInsideRepo(repo, file)) {
+  if (isInsideRepo(canonicalPath(repo), canonicalPath(file))) {
     throw new Error(`Refusing to write history inside the target repo: ${file}`);
   }
   return file;

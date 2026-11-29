@@ -1,3 +1,4 @@
+import { omitSecretHunks } from "../classify/secret-hunks.js";
 import type { HistoryCommit } from "./types.js";
 
 /**
@@ -52,9 +53,12 @@ export function parseLog(
     // git appends a newline after each record; it terminates the record and
     // is not diff content (a --no-patch read leaves just this newline).
     const rawPatch = fields.slice(6).join("\0");
-    const patch = rawPatch.endsWith("\n") ? rawPatch.slice(0, -1) : rawPatch;
-    let diff = patch.slice(0, excerptChars);
-    const diffTruncated = patch.length > excerptChars;
+    // Secret-file hunks never leave the engine: omit them before the excerpt
+    // is cut or cached, so HistoryCommit.diff and the cache hold no Secret content.
+    const stripped = rawPatch.endsWith("\n") ? rawPatch.slice(0, -1) : rawPatch;
+    const cleanPatch = omitSecretHunks(stripped).text;
+    let diff = cleanPatch.slice(0, excerptChars);
+    const diffTruncated = cleanPatch.length > excerptChars;
     if (diffTruncated && /[\uD800-\uDBFF]$/.test(diff)) {
       diff = diff.slice(0, -1);
     }

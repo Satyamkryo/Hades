@@ -1,7 +1,6 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import type { UnderworldReport } from "../src/index.js";
+
+export { reportPath } from "../src/report/store.js";
 
 export const CTRL_C_NOTE =
   "Summoning runs the repo's own test scripts in temporary worktrees. " +
@@ -56,51 +55,6 @@ export function formatSummary(
     );
   }
   return lines;
-}
-
-function isInside(parent: string, child: string): boolean {
-  const rel = path.relative(parent, child);
-  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
-}
-
-function canonicalExistingPath(value: string): string {
-  const absolute = path.resolve(value);
-  const missing: string[] = [];
-  let current = absolute;
-  while (true) {
-    try {
-      const resolved = fs.realpathSync.native(current);
-      current = resolved;
-      for (let i = missing.length - 1; i >= 0; i--) {
-        current = path.join(current, missing[i]!);
-      }
-      return path.resolve(current);
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) return absolute;
-      missing.push(path.basename(current));
-      current = parent;
-    }
-  }
-}
-
-/**
- * Build `<reportsDir>/<name>-<short sha>-<timestamp>.json`.
- * Throws if the resulting path would be inside the target repo.
- */
-export function reportPath(
-  repo: string,
-  baseSha: string,
-  now: Date = new Date(),
-  home: string = os.homedir(),
-): string {
-  const name = path.basename(repo).replace(/[^A-Za-z0-9._-]/g, "_") || "repo";
-  const stamp = now.toISOString().replace(/[:.]/g, "-");
-  const file = path.resolve(home, ".hades", "reports", `${name}-${shortSha(baseSha) || "empty"}-${stamp}.json`);
-  if (isInside(canonicalExistingPath(repo), canonicalExistingPath(file))) {
-    throw new Error(`Refusing to write the report inside the target repo: ${file}`);
-  }
-  return file;
 }
 
 export function exitCodeFor(status: UnderworldReport["status"]): number {

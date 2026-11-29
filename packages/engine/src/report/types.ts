@@ -70,6 +70,8 @@ export interface UnderworldReport {
   status: "ok" | "baseline-failed" | "no-tests";
   repo: string;
   baseSha: string;
+  /** How the summoned fixes were chosen: host SHAs, message rules, or the engine LLM. */
+  confirmation: "host" | "rules" | "llm";
   /** Redacted. */
   options: ResolvedOptions;
   deps: { method: "link" | "install" | "none"; workspace: boolean };

@@ -33,7 +33,10 @@ async function realpathOrUndefined(p: string): Promise<string | undefined> {
 /** True when `child` is strictly inside `root` (both realpath-normalised). */
 function isInside(child: string, root: string): boolean {
   const relative = path.relative(root, child);
-  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+  return relative !== "" &&
+    relative !== ".." &&
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative);
 }
 
 /**

@@ -1,0 +1,321 @@
+import { realpathSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
+import { z } from "zod";
+import { canonicalRoot } from "../cache/repo-id.js";
+import { existingCommits } from "../git/verify-shas.js";
+import { validateRepo } from "../repo/validate.js";
+import type { CommitNote, SummonEntry, SummonLabel, UnderworldReport, UnguardedFix } from "./types.js";
+
+function isInside(parent: string, child: string): boolean {
+  const rel = path.relative(parent, child);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+function canonicalExistingPath(value: string): string {
+  const absolute = path.resolve(value);
+  const missing: string[] = [];
+  let current = absolute;
+  while (true) {
+    try {
+      const resolved = realpathSync.native(current);
+      current = resolved;
+      for (let i = missing.length - 1; i >= 0; i--) {
+        current = path.join(current, missing[i]!);
+      }
+      return path.resolve(current);
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return absolute;
+      missing.push(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+/**
+ * Build `<hadesHome>/reports/<name>-<short sha>-<timestamp>.json`.
+ * `hadesHome` is the Hades home folder itself (`~/.hades`).
+ * Throws if the resulting path would be inside the target repo.
+ */
+export function reportPath(
+  repo: string,
+  baseSha: string,
+  now: Date = new Date(),
+  hadesHome: string = path.join(homedir(), ".hades"),
+): string {
+  const name = path.basename(repo).replace(/[^A-Za-z0-9._-]/g, "_") || "repo";
+  const stamp = now.toISOString().replace(/[:.]/g, "-");
+  const file = path.resolve(hadesHome, "reports", `${name}-${baseSha.slice(0, 7) || "empty"}-${stamp}.json`);
+  if (isInside(canonicalExistingPath(repo), canonicalExistingPath(file))) {
+    throw new Error(`Refusing to write the report inside the target repo: ${file}`);
+  }
+  return file;
+}
+
+/**
+ * Save a full report atomically: write to a temp file in the same directory,
+ * then rename, so a reader never sees a partial file. Returns the report path.
+ * `hadesHome` is the Hades home folder itself (`~/.hades`); the report is
+ * written to `<hadesHome>/reports/`.
+ */
+export async function saveReport(
+  report: UnderworldReport,
+  opts: { hadesHome?: string; now?: Date } = {},
+): Promise<string> {
+  const hadesHome = opts.hadesHome ?? path.join(homedir(), ".hades");
+  const file = reportPath(report.repo, report.baseSha, opts.now ?? new Date(), hadesHome);
+  await mkdir(path.dirname(file), { recursive: true });
+  // A random suffix per save keeps concurrent saves in one process from sharing a temp file;
+  // flag "wx" creates it exclusively, in the destination directory so the rename is atomic.
+  const tmp = `${file}.tmp-${process.pid}-${randomBytes(6).toString("hex")}`;
+  try {
+    await writeFile(tmp, JSON.stringify(report, null, 2), { encoding: "utf8", flag: "wx" });
+    await rename(tmp, file);
+  } catch (error) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw error;
+  }
+  return file;
+}
+
+/** Normalise a repo path the same way as `repoId` (no throw for missing paths). */
+function safeCanonical(value: string): string {
+  try {
+    return canonicalRoot(value);
+  } catch {
+    const resolved = path.resolve(value);
+    return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  }
+}
+
+export interface NewestReport<T> {
+  /** File name (not path) of the report. */
+  name: string;
+  path: string;
+  mtimeMs: number;
+  data: T;
+}
+
+/**
+ * Find the newest summoning report for a repo in `<hadesHome>/reports/`.
+ * Read-only: only `readdir`, `stat` and `readFile` are used, so directory and
+ * file mtimes are left unchanged.
+ *
+ * - Newest 50 `*.json` files by mtime are considered.
+ * - Reports whose `repo` does not normalise to `repoRoot` are ignored.
+ * - Unreadable or invalid reports are skipped with one warning each.
+ */
+export async function findNewestReport<T extends { repo: string }>(
+  repoRoot: string,
+  hadesHome: string,
+  schema: z.ZodType<T>,
+): Promise<{ report?: NewestReport<T>; warnings: string[] }> {
+  const warnings: string[] = [];
+  const reportsDir = path.join(hadesHome, "reports");
+
+  let names: string[];
+  try {
+    names = await readdir(reportsDir);
+  } catch (error) {
+    // No reports dir yet: no report, no warning.
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+      return { warnings };
+    }
+    warnings.push(
+      `skipped summoning reports: cannot list ${reportsDir}: ${(error as Error).message}`,
+    );
+    return { warnings };
+  }
+
+  const jsonNames = names.filter((n) => n.endsWith(".json"));
+  if (jsonNames.length === 0) {
+    return { warnings };
+  }
+
+  const withMtime: { name: string; mtimeMs: number }[] = [];
+  for (const name of jsonNames) {
+    try {
+      const st = await stat(path.join(reportsDir, name));
+      withMtime.push({ name, mtimeMs: st.mtimeMs });
+    } catch (error) {
+      warnings.push(`skipped summoning report ${name}: ${(error as Error).message}`);
+    }
+  }
+  withMtime.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const newest = withMtime.slice(0, 50);
+
+  const wanted = safeCanonical(repoRoot);
+  let report: NewestReport<T> | undefined;
+
+  for (const { name, mtimeMs } of newest) {
+    let text: string;
+    try {
+      text = await readFile(path.join(reportsDir, name), "utf8");
+    } catch (error) {
+      warnings.push(`skipped summoning report ${name}: ${(error as Error).message}`);
+      continue;
+    }
+    let json: unknown;
+    try {
+      json = JSON.parse(text) as unknown;
+    } catch (error) {
+      warnings.push(`skipped summoning report ${name}: invalid JSON (${(error as Error).message})`);
+      continue;
+    }
+    const parsed = schema.safeParse(json);
+    if (!parsed.success) {
+      warnings.push(`skipped summoning report ${name}: invalid report`);
+      continue;
+    }
+    if (report !== undefined) {
+      continue;
+    }
+    if (safeCanonical(parsed.data.repo) === wanted) {
+      report = { name, path: path.join(reportsDir, name), mtimeMs, data: parsed.data };
+    }
+  }
+
+  return report === undefined ? { warnings } : { report, warnings };
+}
+
+const shaEntrySchema = z.object({ sha: z.string() }).passthrough();
+
+const labelEntrySchema = z.object({ sha: z.string(), label: z.string() }).passthrough();
+
+/**
+ * Saved-report shape: everything the reader verifies, nothing it recomputes.
+ * `confirmation` is optional so reports saved before it existed still read.
+ */
+const latestReportSchema = z
+  .object({
+    repo: z.string(),
+    baseSha: z.string(),
+    status: z.enum(["ok", "baseline-failed", "no-tests"]),
+    confirmation: z.enum(["host", "rules", "llm"]).optional(),
+    entries: z.array(labelEntrySchema),
+    unguarded: z.array(shaEntrySchema),
+    rejected: z.array(shaEntrySchema),
+    llmErrors: z.array(shaEntrySchema),
+    totals: z
+      .object({
+        commitsScanned: z.number(),
+        candidates: z.number(),
+        rejectedByLlm: z.number(),
+        llmErrors: z.number(),
+        unchecked: z.number(),
+        staleCleaned: z.number(),
+        processed: z.number(),
+        escaped: z.number(),
+        buried: z.number(),
+        lost: z.number(),
+        unguarded: z.number(),
+      })
+      .passthrough(),
+    warnings: z.array(z.string()),
+  })
+  .passthrough();
+
+export type LatestReport =
+  | { found: false; warnings: string[] }
+  | {
+      found: true;
+      path: string;
+      name: string;
+      /** ISO timestamp of when the report file was saved. */
+      savedAt: string;
+      /** Milliseconds between the save and this read. */
+      ageMs: number;
+      /** Current HEAD, or null for an empty repo. */
+      headSha: string | null;
+      /** Whether the report's baseSha still equals the repo's HEAD. */
+      baseIsHead: boolean;
+      report: UnderworldReport;
+      warnings: string[];
+    };
+
+/**
+ * Read the newest saved Summoning report for a repo without running anything:
+ * one `cat-file --batch-check` verifies every SHA, dropped items are counted
+ * in a warning, and derived totals are recomputed from the kept entries.
+ */
+export async function readLatestReport(
+  repo: string,
+  deps: { hadesHome?: string } = {},
+): Promise<LatestReport> {
+  const hadesHome = deps.hadesHome ?? path.join(homedir(), ".hades");
+  const validated = await validateRepo(repo);
+  const { report: newest, warnings } = await findNewestReport(
+    validated.repo,
+    hadesHome,
+    latestReportSchema,
+  );
+  if (newest === undefined) {
+    return { found: false, warnings };
+  }
+  const data = newest.data;
+
+  const shas = new Set<string>([data.baseSha]);
+  for (const list of [data.entries, data.unguarded, data.rejected, data.llmErrors]) {
+    for (const item of list) shas.add(item.sha);
+  }
+  const existing = await existingCommits(validated.repo, [...shas]);
+
+  let dropped = 0;
+  const keep = <T extends { sha: string }>(items: T[]): T[] =>
+    items.filter((item) => {
+      if (existing.has(item.sha)) return true;
+      dropped += 1;
+      return false;
+    });
+  const entries = keep(data.entries);
+  const unguarded = keep(data.unguarded);
+  const rejected = keep(data.rejected);
+  const llmErrors = keep(data.llmErrors);
+  if (!existing.has(data.baseSha)) {
+    dropped += 1;
+    warnings.push(`base commit ${data.baseSha} no longer exists in the repo`);
+  }
+  if (dropped > 0) {
+    warnings.push(`dropped ${dropped} item(s) whose commits no longer exist`);
+  }
+
+  const count = (label: SummonLabel): number => entries.filter((e) => e.label === label).length;
+  const head = validated.baseSha ?? null;
+  // Sound: `saveReport` only writes full `UnderworldReport` JSON and the schema
+  // above is passthrough, so the remaining fields survived the round trip.
+  const saved = data as unknown as UnderworldReport;
+  const report: UnderworldReport = {
+    ...saved,
+    // Before this spec resurrect always required an LLM, so a report without
+    // a confirmation field was written by the LLM path.
+    confirmation: data.confirmation ?? "llm",
+    entries: entries as unknown as SummonEntry[],
+    unguarded: unguarded as unknown as UnguardedFix[],
+    rejected: rejected as unknown as CommitNote[],
+    llmErrors: llmErrors as unknown as CommitNote[],
+    totals: {
+      ...saved.totals,
+      processed: entries.length,
+      escaped: count("escaped"),
+      buried: count("buried"),
+      lost: count("lost"),
+      unguarded: unguarded.length,
+      rejectedByLlm: rejected.length,
+      llmErrors: llmErrors.length,
+    },
+  };
+  return {
+    found: true,
+    path: newest.path,
+    name: newest.name,
+    savedAt: new Date(newest.mtimeMs).toISOString(),
+    ageMs: Date.now() - newest.mtimeMs,
+    headSha: head,
+    baseIsHead: head !== null && data.baseSha === head,
+    report,
+    warnings,
+  };
+}

@@ -22,6 +22,17 @@ export function matchRules(message: string): CandidateRule[] {
   return rules;
 }
 
+/**
+ * True when the message matches a bug-fix rule (keyword, closing-issue or
+ * revert). A bare `diff-review` tag never counts: those commits need a host
+ * or LLM judgment.
+ */
+export function isRuleMatched(message: string): boolean {
+  return matchRules(message).some(
+    (r) => r === "keyword" || r === "closing-issue" || r === "revert",
+  );
+}
+
 /** At most this many scanned commits -> diff-review mode. */
 export const DIFF_REVIEW_MAX_HISTORY = 50;
 /** Fewer message matches than this -> diff-review mode. */

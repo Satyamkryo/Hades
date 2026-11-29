@@ -33,6 +33,7 @@ function base(over: Partial<UnverifiedReport> = {}): UnverifiedReport {
     status: "ok",
     repo: repo.dir,
     baseSha: sha2,
+    confirmation: "rules",
     options: resolveOptions(),
     deps: { method: "none", workspace: false },
     warnings: [],

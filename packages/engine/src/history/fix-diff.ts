@@ -1,5 +1,6 @@
 import { ParentUnavailableError } from "../errors.js";
 import { runGit } from "../git/exec.js";
+import { omitSecretHunks } from "../classify/secret-hunks.js";
 
 /**
  * Throw ParentUnavailableError if `<sha>^` cannot be resolved to a commit object
@@ -62,9 +63,10 @@ export async function fixPatch(repo: string, sha: string, paths: string[]): Prom
   return parts.join("");
 }
 
-/** `--stat` plus the start of the patch, cut to maxChars, for the LLM prompt. */
+/** `--stat` plus the start of the patch, cut to maxChars, for the LLM prompt. Secret-file hunks are omitted before the cut, so no Secret-file content reaches the prompt. */
 export async function diffSummary(repo: string, sha: string, maxChars = 6000): Promise<string> {
   await requireParent(repo, sha);
   const { stdout } = await runGit(repo, ["diff", "--stat", "--patch", "--no-renames", `${sha}^`, sha]);
-  return stdout.length > maxChars ? stdout.slice(0, maxChars) : stdout;
+  const filtered = omitSecretHunks(stdout).text;
+  return filtered.length > maxChars ? filtered.slice(0, maxChars) : filtered;
 }

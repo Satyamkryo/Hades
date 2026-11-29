@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HistoryCommit } from "../src/ask/types.js";
 import { NullHistoryCache } from "../src/cache/null-store.js";
 import { buildEchoes, ECHO_LLM_CONCURRENCY } from "../src/echo/build.js";
-import { ECHO_LLM_TIMEOUT_MS } from "../src/echo/llm-echo.js";
+import { ECHO_ABORT_GRACE_MS, ECHO_LLM_TIMEOUT_MS } from "../src/echo/llm-echo.js";
 import type { LlmClient } from "../src/llm/types.js";
 
 afterEach(() => {
@@ -74,7 +74,7 @@ describe("echo concurrency", () => {
       { llm: client },
       { maxLlmChecks: 5 },
     );
-    await vi.advanceTimersByTimeAsync(ECHO_LLM_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(ECHO_LLM_TIMEOUT_MS + ECHO_ABORT_GRACE_MS);
     const { echoes, warnings } = await promise;
     expect(echoes).toHaveLength(1);
     expect(echoes[0]?.confidence).toBe("said");

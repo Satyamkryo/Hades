@@ -3,6 +3,7 @@ import fc from "fast-check";
 import {
   isDependencyFile,
   makeNonCodeMatcher,
+  makeSecretFileMatcher,
   makeTestFileMatcher,
   selectFiles,
 } from "../src/classify/files.js";
@@ -53,6 +54,42 @@ describe("isDependencyFile", () => {
   );
   it.each(["src/package.json.ts", "tsconfig.json"])("false for %s", (p) =>
     expect(isDependencyFile(p)).toBe(false),
+  );
+});
+
+describe("makeSecretFileMatcher", () => {
+  const isSecret = makeSecretFileMatcher();
+  it.each([
+    ".env",
+    ".env.example",
+    ".env.local",
+    "server.pem",
+    "a.key",
+    "id_rsa",
+    "id_rsa.pub",
+    "cert.p12",
+    "credentials",
+    "credentials.json",
+  ])("matches %s", (p) => expect(isSecret(p)).toBe(true));
+  it.each([".ENV", ".Env.Example", "SERVER.PEM", "A.KEY", "ID_RSA", "Id_Rsa.Pub", "CERT.P12", "Credentials.JSON"])(
+    "matches upper case %s",
+    (p) => expect(isSecret(p)).toBe(true),
+  );
+  it.each(["config/.env", "a/b/server.pem", "secrets/credentials.json", "deep/nested/id_rsa"])(
+    "matches nested path %s",
+    (p) => expect(isSecret(p)).toBe(true),
+  );
+  it.each(["config\\.env", "a\\b\\server.pem", "C:\\x\\credentials.json", "secrets\\ID_RSA"])(
+    "matches backslash path %s",
+    (p) => expect(isSecret(p)).toBe(true),
+  );
+  it("does not match a source file inside a secret-named folder", () => {
+    expect(isSecret("credentials/a.ts")).toBe(false);
+    expect(isSecret(".env.d/a.ts")).toBe(false);
+  });
+  it.each(["env.ts", "keys.ts", "my.env.example", "src/a.ts", "package.json", "monkey", "grid_rsa_backup", ".en"])(
+    "near miss %s is not a Secret file",
+    (p) => expect(isSecret(p)).toBe(false),
   );
 });
 

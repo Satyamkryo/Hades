@@ -58,11 +58,12 @@ describe("summon script helpers", () => {
 
   it("builds the report path and refuses one inside the repo", () => {
     const home = path.resolve("/home/u");
-    const p = reportPath("/work/proj", sha, new Date("2024-01-02T03:04:05.678Z"), home);
-    expect(p).toBe(path.join(home, ".hades", "reports", "proj-aaaaaaa-2024-01-02T03-04-05-678Z.json"));
-    expect(() => reportPath(home, sha, new Date(), home)).toThrow(/Refusing/);
+    const hadesHome = path.join(home, ".hades");
+    const p = reportPath("/work/proj", sha, new Date("2024-01-02T03:04:05.678Z"), hadesHome);
+    expect(p).toBe(path.join(hadesHome, "reports", "proj-aaaaaaa-2024-01-02T03-04-05-678Z.json"));
+    expect(() => reportPath(home, sha, new Date(), hadesHome)).toThrow(/Refusing/);
     expect(() => reportPath(home, sha, new Date(), path.join(home, "..reports"))).toThrow(/Refusing/);
-    expect(() => reportPath(path.join(home, "repo"), sha, new Date(), home)).not.toThrow();
+    expect(() => reportPath(path.join(home, "repo"), sha, new Date(), hadesHome)).not.toThrow();
   });
 
   it("rejects destinations reached through an existing symlink ancestor", () => {
@@ -73,7 +74,7 @@ describe("summon script helpers", () => {
     fs.mkdirSync(home);
     try {
       fs.symlinkSync(repo, path.join(home, ".hades"), "junction");
-      expect(() => reportPath(repo, sha, new Date(), home)).toThrow(/Refusing/);
+      expect(() => reportPath(repo, sha, new Date(), path.join(home, ".hades"))).toThrow(/Refusing/);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

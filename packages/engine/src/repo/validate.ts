@@ -51,15 +51,27 @@ export async function validateRepo(repoPath: string): Promise<ValidatedRepo> {
     throw new HadesConfigError(`Repo path does not exist: ${repoPath}`);
   }
 
-  const top = await runGit(real, ["rev-parse", "--show-toplevel"], { allowFail: true });
+  // One call for both answers: the toplevel, then the object format (--show-object-format, git >= 2.29).
+  const top = await runGit(real, ["rev-parse", "--show-toplevel", "--show-object-format"], {
+    allowFail: true,
+  });
   if (top.code !== 0) {
     throw new HadesConfigError(`Not a git repository: ${repoPath}`);
   }
   // git prints forward slashes on Windows; realpath normalises both sides.
-  const [a, b] = await Promise.all([normalize(top.stdout.trim()), normalize(real)]);
+  const [toplevel = "", objectFormat = ""] = top.stdout.split(/\r?\n/).map((s) => s.trim());
+  const [a, b] = await Promise.all([normalize(toplevel), normalize(real)]);
   if (a !== b) {
     throw new HadesConfigError(
-      `Repo path must be the repository root (${top.stdout.trim()}), not a subfolder: ${repoPath}`,
+      `Repo path must be the repository root (${toplevel}), not a subfolder: ${repoPath}`,
+    );
+  }
+
+  // Hades reads 40-hex commit ids everywhere; SHA-256 repositories would otherwise
+  // look like empty history, so reject them up front.
+  if (objectFormat !== "sha1") {
+    throw new HadesConfigError(
+      `Unsupported object format "${objectFormat}": only SHA-1 repositories are supported: ${repoPath}`,
     );
   }
 
