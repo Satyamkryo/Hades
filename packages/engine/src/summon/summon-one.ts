@@ -104,7 +104,7 @@ export async function summonOne(
   let wt: string | undefined;
   try {
     try {
-      wt = await createWorktree(repo, base);
+      wt = await createWorktree(repo, base, signal);
     } catch (e) {
       throwIfAborted(signal);
       if ((e as Error)?.name === "HadesAbortError") throw e;

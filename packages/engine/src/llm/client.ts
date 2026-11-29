@@ -56,7 +56,7 @@ export function createOpenAiCompatibleClient(cfg: LlmEnv, options: ClientOptions
   const safe = (text: string): string => redact(text, cfg.apiKey);
 
   return {
-    async complete(system: string, user: string): Promise<string> {
+    async complete(system: string, user: string, callOptions?: { signal?: AbortSignal }): Promise<string> {
       throwIfAborted(runSignal);
       // Combine the timeout with the run signal without AbortSignal.any (missing on Node 20.0).
       const controller = new AbortController();
@@ -65,6 +65,10 @@ export function createOpenAiCompatibleClient(cfg: LlmEnv, options: ClientOptions
       const onRunAbort = (): void => controller.abort(runSignal?.reason);
       timeoutSignal.addEventListener("abort", onTimeout, { once: true });
       runSignal?.addEventListener("abort", onRunAbort, { once: true });
+      const callSignal = callOptions?.signal;
+      const onCallAbort = (): void => controller.abort(callSignal?.reason);
+      if (callSignal?.aborted) onCallAbort();
+      callSignal?.addEventListener("abort", onCallAbort, { once: true });
       let response: Response;
       let text: string;
       try {
@@ -97,6 +101,7 @@ export function createOpenAiCompatibleClient(cfg: LlmEnv, options: ClientOptions
       } finally {
         timeoutSignal.removeEventListener("abort", onTimeout);
         runSignal?.removeEventListener("abort", onRunAbort);
+        callSignal?.removeEventListener("abort", onCallAbort);
       }
       if (runSignal?.aborted) throw new HadesAbortError();
 

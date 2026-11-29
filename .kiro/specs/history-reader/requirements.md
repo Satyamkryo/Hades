@@ -369,7 +369,7 @@ on generated repos, so they hold beyond a few examples.
       become `none`) and quotes that are not in their Source (those must follow the rule
       order);
    4. with a fixed clock, answer A (empty cache), answer B (the same cache, now warm) and
-      answer C (a new empty cache) are deep-equal once `cache:` warnings are removed; and
+      answer C (a new empty cache) are deep-equal in their evidence once `cache:` warnings are removed (execution diagnostics such as `github.requests` are excluded from the comparison, because the warm run B makes fewer network calls by design; C must use the same number of requests as A); and
       during B the fake LLM and fake GitHub receive calls only for the commits whose LLM
       call failed or whose GitHub context was incomplete in A, which are deliberately not
       cached (8.5, design `echo/build.ts`). The test SHALL assert exactly that set of

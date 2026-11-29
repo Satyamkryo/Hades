@@ -1,5 +1,5 @@
 export { resurrect } from "./resurrect.js";
-export type { ResurrectOptions, ResurrectDeps, ResolvedOptions } from "./config.js";
+export type { ResurrectOptions, ResurrectDeps, ResolvedOptions, ProgressEvent } from "./config.js";
 export type { LlmClient } from "./llm/types.js";
 export type {
   UnderworldReport,
@@ -28,9 +28,22 @@ export { rankHaunted } from "./haunted/rank-haunted.js";
 export type { RankHauntedOptions } from "./haunted/rank-haunted.js";
 export type { HauntedReport, HauntedFile } from "./ask/types.js";
 export { matchRules } from "./history/candidates.js";
+export { listCandidates } from "./history/list-candidates.js";
+export type {
+  ListCandidatesOptions,
+  CandidateList,
+  CandidatePreview,
+  ResolvedListCandidatesOptions,
+} from "./history/list-candidates.js";
 export {
   makeTestFileMatcher,
   makeNonCodeMatcher,
+  makeSecretFileMatcher,
   DEFAULT_TEST_PATTERNS,
   DEFAULT_NON_CODE_PATTERNS,
 } from "./classify/files.js";
+export { omitSecretHunks } from "./classify/secret-hunks.js";
+export { saveReport, readLatestReport } from "./report/store.js";
+export type { LatestReport } from "./report/store.js";
+export { validateRepo } from "./repo/validate.js";
+export { redact } from "./report/redact.js";

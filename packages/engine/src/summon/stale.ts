@@ -59,6 +59,41 @@ async function isInsideTmpdir(p: string, tmpdir: string): Promise<boolean> {
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
+async function gitCommonDir(repo: string, signal?: AbortSignal): Promise<string> {
+  const out = await runGit(repo, ["rev-parse", "--git-common-dir"], { signal });
+  // Relative to the repo when git prints a relative path (`.git`).
+  return path.resolve(repo, out.stdout.trim());
+}
+
+function samePath(a: string, b: string): boolean {
+  const [x, y] = [path.resolve(a), path.resolve(b)];
+  return process.platform === "win32" ? x.toLowerCase() === y.toLowerCase() : x === y;
+}
+
+/**
+ * Lock reason of the worktree at `worktreePath`, read from `<common>/worktrees/<id>/locked`
+ * (the worktree is found through each entry's `gitdir` file). Undefined when not locked.
+ */
+async function readLockFile(commonDir: string, worktreePath: string): Promise<string | undefined> {
+  const adminRoot = path.join(commonDir, "worktrees");
+  for (const id of await fs.readdir(adminRoot)) {
+    const adminDir = path.join(adminRoot, id);
+    let gitdir: string;
+    try {
+      gitdir = (await fs.readFile(path.join(adminDir, "gitdir"), "utf8")).trim();
+    } catch {
+      continue;
+    }
+    if (!samePath(path.dirname(gitdir), worktreePath)) continue;
+    try {
+      return (await fs.readFile(path.join(adminDir, "locked"), "utf8")).replace(/\r?\n$/, "");
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
 async function linkPathIfLink(worktreePath: string): Promise<string | undefined> {
   const candidate = path.join(worktreePath, "node_modules");
   try {
@@ -136,6 +171,8 @@ export async function cleanStaleWorktrees(repo: string, opts: CleanStaleOptions 
   const signal = opts.signal;
   throwIfAborted(signal);
   const identity = await currentProcessOwnerIdentity();
+  // An abort during identity acquisition must be seen before any listing starts.
+  throwIfAborted(signal);
   if (identity === undefined) return 0;
   const overallMs = opts.timeoutMs ?? STALE_CLEANUP_TIMEOUT_MS;
   const deadline = Date.now() + overallMs;
@@ -161,11 +198,22 @@ export async function cleanStaleWorktrees(repo: string, opts: CleanStaleOptions 
   }
 
   let cleaned = 0;
+  let commonDir: string | undefined;
   for (const record of parseWorktreeList(porcelain)) {
     // Cancellation stops new removals so the SIGINT path can reach recovery.
     throwIfAborted(signal);
     if (timeLeft() <= 0) break;
     if (!path.basename(record.path).startsWith("hades-summon-")) continue;
+    if (record.locked === undefined) {
+      // `worktree list --porcelain` only reports `locked` from git 2.31; on 2.30 read the
+      // lock file git keeps in the worktree's admin dir. Any failure stays unlocked (fail closed).
+      try {
+        commonDir ??= await withStaleBound(gitCommonDir(repo, signal), signal, timeLeft());
+        record.locked = await withStaleBound(readLockFile(commonDir, record.path), signal, timeLeft());
+      } catch {
+        abortErrorIfAborted(signal);
+      }
+    }
     if (record.locked === undefined) continue;
     const owner = parseHadesLockReason(record.locked);
     if (owner === undefined) continue;
@@ -188,8 +236,9 @@ export async function cleanStaleWorktrees(repo: string, opts: CleanStaleOptions 
       throwIfAborted(signal);
       const perEntryMs = Math.min(REMOVE_WORKTREE_TIMEOUT_MS, timeLeft());
       if (perEntryMs <= 0) break;
-      await removeWorktree(repo, record.path, link, { timeoutMs: perEntryMs });
-      cleaned += 1;
+      const removal = await removeWorktree(repo, record.path, link, { timeoutMs: perEntryMs });
+      // Count only confirmed removals, not a resolved call that left the folder behind.
+      if (removal.removed) cleaned += 1;
     } catch {
       // One bad entry must not fail the run, but an abort must still propagate
       // so cancellation cannot leave the run awaiting indefinitely.

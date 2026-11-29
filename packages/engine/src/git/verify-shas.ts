@@ -15,6 +15,12 @@ export async function existingCommits(
 ): Promise<Set<string>> {
   const valid = [...new Set(shas)].filter((s) => HEX_40.test(s) && s !== ZERO_SHA);
   const found = new Set<string>();
+  // git prints canonical lowercase ids; map them back to every spelling supplied.
+  const spellings = new Map<string, string[]>();
+  for (const s of valid) {
+    const key = s.toLowerCase();
+    spellings.set(key, [...(spellings.get(key) ?? []), s]);
+  }
   if (valid.length === 0) {
     return found;
   }
@@ -24,7 +30,9 @@ export async function existingCommits(
   for (const line of result.stdout.split("\n")) {
     const [sha, kind] = line.trim().split(/\s+/);
     if (kind === "commit" && sha !== undefined) {
-      found.add(sha);
+      for (const spelling of spellings.get(sha) ?? []) {
+        found.add(spelling);
+      }
     }
   }
   return found;

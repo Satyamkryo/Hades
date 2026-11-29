@@ -95,7 +95,7 @@ export async function runBaseline(
   };
   try {
     try {
-      wt = await createWorktree(repo, base);
+      wt = await createWorktree(repo, base, signal);
     } catch (e) {
       throwIfAborted(signal);
       if ((e as Error)?.name === "HadesAbortError") throw e;

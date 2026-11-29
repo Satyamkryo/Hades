@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { throwIfAborted } from "../abort.js";
 import { HadesAbortError } from "../errors.js";
 import { runGit } from "../git/exec.js";
 import { removeLink } from "./deps.js";
@@ -8,6 +9,8 @@ import { currentProcessOwnerIdentity, hadesLockReason } from "./owner-identity.j
 import { registerTemp } from "./temp-registry.js";
 
 export interface RemoveWorktreeResult {
+  /** True only when the worktree directory is confirmed gone after cleanup. */
+  removed: boolean;
   cleanupWarning?: string;
 }
 
@@ -34,16 +37,18 @@ async function exists(p: string): Promise<boolean> {
  * the Repo's .git/worktrees is written; the real working tree is untouched.
  * On any failure the partial worktree is removed and the original error is rethrown.
  */
-export async function createWorktree(repo: string, base: string): Promise<string> {
+export async function createWorktree(repo: string, base: string, signal?: AbortSignal): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hades-summon-"));
   createdWorktrees.set(dir, path.resolve(repo));
   registerTemp(dir);
   try {
-    await runGit(repo, ["worktree", "add", "--detach", dir, base]);
+    const git = signal !== undefined ? { signal } : {};
+    await runGit(repo, ["worktree", "add", "--detach", dir, base], git);
     // Separate command: `worktree add --reason` needs a newer git than the 2.30 minimum.
     // The lock identifies this worktree for scoped recovery and keeps cleanup metadata stable.
     const identity = await currentProcessOwnerIdentity();
-    await runGit(repo, ["worktree", "lock", "--reason", hadesLockReason(process.pid, identity), dir]);
+    throwIfAborted(signal);
+    await runGit(repo, ["worktree", "lock", "--reason", hadesLockReason(process.pid, identity), dir], git);
   } catch (err) {
     await removeWorktree(repo, dir).catch(() => undefined);
     throw err;
@@ -126,19 +131,27 @@ export async function removeWorktree(
     timeoutMs,
   );
   const gitSignal = gitController.signal;
+  // One shared deadline: each filesystem wait gets only the time left, observes the signal
+  // that enforces it (user abort or timeout), and never starts once the budget is spent.
+  const deadline = Date.now() + timeoutMs;
+  const bounded = <T>(start: () => Promise<T>): Promise<T> => {
+    const left = deadline - Date.now();
+    if (left <= 0) return Promise.reject(new Error("removeWorktree timed out"));
+    return withBound(start(), gitSignal, left);
+  };
   try {
-    const existedAtStart = await withBound(exists(dir), userSignal, timeoutMs);
+    const existedAtStart = await bounded(() => exists(dir));
 
     let linkGone = true;
     if (linkPath !== undefined) {
       try {
-        await withBound(removeLink(linkPath), userSignal, timeoutMs);
+        await bounded(() => removeLink(linkPath));
       } catch (e) {
         if ((e as Error)?.name === "HadesAbortError" && userSignal?.aborted) throw e;
         warnings.push(`could not remove dependency link ${linkPath}: ${(e as Error).message}`);
       }
       // Safety gate: only a confirmed-absent link allows the recursive delete.
-      linkGone = !(await withBound(exists(linkPath), userSignal, timeoutMs));
+      linkGone = !(await bounded(() => exists(linkPath)));
       if (!linkGone && warnings.length === 0) {
         warnings.push(`dependency link still present at ${linkPath}`);
       }
@@ -148,12 +161,12 @@ export async function removeWorktree(
     await runGit(repo, ["worktree", "remove", "--force", dir], { allowFail: true, signal: gitSignal });
 
     let ranRm = false;
-    if (await withBound(exists(dir), userSignal, timeoutMs)) {
+    if (await bounded(() => exists(dir))) {
       if (!linkGone) {
         warnings.push(`left ${dir} in place: dependency link still present at ${linkPath}`);
       } else {
         try {
-          await withBound(fs.rm(dir, { recursive: true, force: true }), userSignal, timeoutMs);
+          await bounded(() => fs.rm(dir, { recursive: true, force: true }));
           ranRm = true;
         } catch (e) {
           if ((e as Error)?.name === "HadesAbortError" && userSignal?.aborted) throw e;
@@ -168,8 +181,11 @@ export async function removeWorktree(
       await runGit(repo, ["worktree", "remove", "--force", dir], { allowFail: true, signal: gitSignal });
     }
 
+    // Verify the outcome rather than trusting that the steps above resolved.
+    const removed = !(await bounded(() => exists(dir)));
+    if (!removed && warnings.length === 0) warnings.push(`${dir} still present after cleanup`);
     if (userSignal?.aborted) throw new HadesAbortError();
-    return warnings.length > 0 ? { cleanupWarning: warnings.join("; ") } : {};
+    return warnings.length > 0 ? { removed, cleanupWarning: warnings.join("; ") } : { removed };
   } catch (e) {
     if (userSignal?.aborted) throw new HadesAbortError();
     throw e;

@@ -145,10 +145,14 @@ const format = `--format=%x1e${marker}%n%H%x00%P%x00%an%x00%aI%x00%ct%x00%B%x00`
 
 | Read | Arguments |
 | --- | --- |
-| file log | `log --follow -n <maxCommits> -p --no-color --no-ext-diff -M <format> HEAD -- <file>` |
-| symbol log | `log -n <maxCommits> --no-color --no-ext-diff <format> -L :<escaped symbol>:<file> HEAD` |
-| blame | `blame --porcelain -L <start>,<end> HEAD -- <file>` |
+| file log | `log --follow -n <maxCommits> -p --no-color --no-ext-diff -M <format> <headSha> -- <file>` |
+| symbol log | `log -n <maxCommits> --no-color --no-ext-diff <format> -L :<escaped symbol>:<file> <headSha>` |
+| blame | `blame --porcelain -L <start>,<end> <headSha> -- <file>` |
 | missing commits | `log --no-walk=unsorted --no-patch <format> <sha>...` (blame SHAs are full hex, validated) |
+
+`askHistory` resolves HEAD once (the validated repo's base SHA) and passes that SHA to every
+dependent read above and into every cache key, so a commit made while a Question runs cannot
+put newer history under an older HEAD's cache entry. The answer reports that same `headSha`.
 
 - `-L` cannot take a pathspec after `--`; the file is part of the `-L` argument, which is a
   single array element, so it is not parsed by a shell. `-L` implies patch output limited to
@@ -693,8 +697,11 @@ error.
    exactly the echo `ruleOrderEcho` gives for that commit.
 4. **Cache equals fresh.** With a fixed clock: answer A from an empty temp cache, answer B
    from the same cache (now warm), answer C from a new empty cache. With `cache:` warnings
-   removed, `A`, `B` and `C` are deep-equal. Failed LLM echoes and incomplete GitHub results
-   are deliberately not cached, so during B the fakes may be called again, but only for
+   removed, `A`, `B` and `C` are deep-equal in their evidence (commits, blame, echoes, warnings,
+   `github.mode`). Execution diagnostics are compared separately: `github.requests` is
+   excluded from the equality, because the warm run B makes fewer network calls by design; the
+   test only asserts that `C` used the same number of requests as `A`. Failed LLM echoes and
+   incomplete GitHub results are deliberately not cached, so during B the fakes may be called again, but only for
    those commits. The test computes, from A's fake call logs and outcomes, the set
    `retry = { commits whose LLM call failed in A } ∪ { commits whose GitHub context was
    incomplete in A }`, and asserts that the set of commits the fake LLM and fake GitHub

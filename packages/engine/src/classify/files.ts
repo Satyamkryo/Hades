@@ -56,6 +56,25 @@ export function isDependencyFile(path: string): boolean {
   return DEPENDENCY_FILES.includes(base);
 }
 
+/**
+ * File-name patterns that mark a Secret file. Only the last path segment is
+ * matched, so a source file inside a folder named e.g. `credentials` is not
+ * flagged. Matched case-insensitively via a lower-cased basename.
+ */
+export const SECRET_FILE_PATTERNS: readonly string[] = [
+  ".env*",
+  "*.pem",
+  "*.key",
+  "id_rsa*",
+  "*.p12",
+  "credentials*",
+];
+
+export function makeSecretFileMatcher(): (path: string) => boolean {
+  const isMatch = picomatch([...SECRET_FILE_PATTERNS], { dot: true });
+  return (path) => isMatch((normalizePath(path).split("/").pop() ?? "").toLowerCase());
+}
+
 export interface FileMatchers {
   isTest: (path: string) => boolean;
   isNonCode: (path: string) => boolean;

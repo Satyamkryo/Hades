@@ -1,9 +1,10 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 import { resurrect, type ResurrectOptions } from "../src/index.js";
+import { saveReport } from "../src/report/store.js";
 import { parseSummonArgs, USAGE } from "./summon-args.js";
 import { recoveryLines } from "./summon-recovery.js";
-import { CTRL_C_NOTE, exitCodeFor, formatSummary, reportPath } from "./summon-format.js";
+import { CTRL_C_NOTE, exitCodeFor, formatSummary } from "./summon-format.js";
 import { terminateRunningCommands } from "../src/summon/process.js";
 
 export { parseSummonArgs };
@@ -75,9 +76,8 @@ async function main(): Promise<number> {
   if (controller.signal.aborted) return 130;
   for (const line of formatSummary(report, { testCommand: args.testCommand !== undefined })) console.log(line);
 
-  const file = reportPath(report.repo, report.baseSha);
-  await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, JSON.stringify(report, null, 2), "utf8");
+  const hadesHome = path.join(homedir(), ".hades");
+  const file = await saveReport(report, { hadesHome });
   console.log(`Report: ${file}`);
   return exitCodeFor(report.status);
 }

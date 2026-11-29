@@ -3,14 +3,18 @@ import { z } from "zod";
 import { NO_RECORD_TEXT, type Echo } from "../ask/types.js";
 import { stripFence } from "../llm/confirm.js";
 import type { LlmClient } from "../llm/types.js";
+import { omitSecretHunks } from "../classify/secret-hunks.js";
 import { ruleOrderEcho, type RuleEchoMeta } from "./rule-order.js";
 import type { Source } from "./sources.js";
 
 /** Bump when the prompts change, so cached echoes are recomputed. */
-export const ECHO_PROMPT_VERSION = 1;
+export const ECHO_PROMPT_VERSION = 2;
 
 /** Each call races a timer this long; a timeout falls back to the rule order. */
 export const ECHO_LLM_TIMEOUT_MS = 30_000;
+
+/** After a timeout, how long to wait for the aborted call to stop before moving on. */
+export const ECHO_ABORT_GRACE_MS = 5_000;
 
 /** Sources are capped this long in the prompt; verification uses the full text. */
 const PROMPT_SOURCE_CHARS = 2000;
@@ -60,7 +64,10 @@ export function echoUserPrompt(sources: Source[], diff: string, nonce: string): 
       `${s.text.slice(0, PROMPT_SOURCE_CHARS)}\n` +
       `<<<END-DATA-${nonce}>>>`,
   );
-  return [...blocks, `<<<DIFF-${nonce}>>>\n${diff}\n<<<END-DIFF-${nonce}>>>`].join("\n");
+  // The diff is already filtered upstream; re-filter defensively so Secret
+  // content can never reach the prompt through a new caller.
+  const cleanDiff = omitSecretHunks(diff).text;
+  return [...blocks, `<<<DIFF-${nonce}>>>\n${cleanDiff}\n<<<END-DIFF-${nonce}>>>`].join("\n");
 }
 
 function noneEcho(sha: string, meta: RuleEchoMeta): Echo {
@@ -132,16 +139,26 @@ export async function llmEcho(client: LlmClient, input: LlmEchoInput): Promise<L
   const fallback = (): Echo => ruleOrderEcho(sha, sources, meta);
   const nonce = randomBytes(8).toString("hex");
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // A timeout aborts the call itself; the slot is released only once it has stopped.
+  const controller = new AbortController();
+  let timedOut = false;
+  const call = Promise.resolve().then(() =>
+    client.complete(echoSystemPrompt(), echoUserPrompt(sources, diff, nonce), {
+      signal: controller.signal,
+    }),
+  );
+  // The call may settle after the race is lost; never leave that rejection unhandled.
+  call.catch(() => undefined);
   try {
     const raw = await Promise.race([
-      client.complete(echoSystemPrompt(), echoUserPrompt(sources, diff, nonce)),
-      new Promise<never>(
-        (_, reject) =>
-          (timer = setTimeout(
-            () => reject(new Error(`LLM request timed out after ${ECHO_LLM_TIMEOUT_MS} ms`)),
-            ECHO_LLM_TIMEOUT_MS,
-          )),
-      ),
+      call,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          controller.abort(new Error("echo LLM call timed out"));
+          reject(new Error(`LLM request timed out after ${ECHO_LLM_TIMEOUT_MS} ms`));
+        }, ECHO_LLM_TIMEOUT_MS);
+      }),
     ]);
     let parsed: unknown;
     try {
@@ -161,5 +178,27 @@ export async function llmEcho(client: LlmClient, input: LlmEchoInput): Promise<L
     if (timer !== undefined) {
       clearTimeout(timer);
     }
+    if (timedOut) {
+      // Hold the caller's concurrency slot until the aborted call really stops (bounded,
+      // so a client that ignores the signal cannot stall the run forever).
+      await settleWithin(call, ECHO_ABORT_GRACE_MS);
+    }
+  }
+}
+
+async function settleWithin(promise: Promise<unknown>, ms: number): Promise<void> {
+  let grace: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      promise.then(
+        () => undefined,
+        () => undefined,
+      ),
+      new Promise<void>((resolve) => {
+        grace = setTimeout(resolve, ms);
+      }),
+    ]);
+  } finally {
+    if (grace !== undefined) clearTimeout(grace);
   }
 }

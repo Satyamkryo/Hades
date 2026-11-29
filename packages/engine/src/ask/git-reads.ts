@@ -34,8 +34,8 @@ export interface HistoryReadOptions {
   rev?: string;
 }
 
-/** Bump to invalidate cached git reads. */
-export const READ_CACHE_VERSION = 1;
+/** Bump to invalidate cached git reads. v2: Secret-file hunks are omitted before caching. */
+export const READ_CACHE_VERSION = 2;
 
 export interface ReadCacheKeyParams {
   kind: "file-log" | "blame" | "symbol-log";

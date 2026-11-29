@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { HadesConfigError } from "../src/errors.js";
+import { LlmNetworkError } from "../src/llm/client.js";
+import type { LlmClient } from "../src/llm/types.js";
 import { resurrect } from "../src/resurrect.js";
 import { answer, createFakeLlm, type FakeLlm } from "./helpers/fake-llm.js";
 import { git, makeRepo, type CommitSpec, type TestRepo } from "./helpers/repo.js";
@@ -35,6 +38,9 @@ function history(a: string, extra: Record<string, string> = {}): CommitSpec[] {
     { message: "feat: unrelated", files: { "src/c.js": "const c = 1;\n" } },
   ];
 }
+
+const noTestHistory = (): CommitSpec[] =>
+  history("", { "package.json": '{"name":"x","scripts":{}}\n' });
 
 function worktreeCount(dir: string): number {
   return git(dir, "worktree", "list", "--porcelain")
@@ -139,9 +145,6 @@ describe("resurrect end to end", () => {
 });
 
 describe("resurrect in a repo with no test script", () => {
-  const noTestHistory = (): CommitSpec[] =>
-    history("", { "package.json": '{"name":"x","scripts":{}}\n' });
-
   it("reports no-tests, creates no worktree, and lists Confirmed fixes as unguarded", async () => {
     const r = repo(noTestHistory());
     const before = snapshot(r.dir);
@@ -189,5 +192,169 @@ describe("resurrect in a repo with no test script", () => {
       ["fix: a", "buried"],
     ]);
     expect(worktreeCount(r.dir)).toBe(1);
+  });
+});
+
+const LLM_VARS = ["HADES_LLM_BASE_URL", "HADES_LLM_API_KEY", "HADES_LLM_MODEL"];
+
+function clearLlmEnv(): Map<string, string | undefined> {
+  const saved = new Map<string, string | undefined>();
+  for (const name of LLM_VARS) {
+    saved.set(name, process.env[name]);
+    delete process.env[name];
+  }
+  return saved;
+}
+
+function restoreLlmEnv(saved: Map<string, string | undefined>): void {
+  for (const name of LLM_VARS) {
+    const value = saved.get(name);
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+}
+
+describe("resurrect host-chosen fixes", () => {
+  it("summons exactly the chosen SHAs, skips the LLM and reports host", async () => {
+    const r = repo(history(""));
+    const llm = byMessage();
+    const target = r.shas[2]!;
+    const report = await resurrect(r.dir, { ...opts, shas: [target] }, { llm });
+
+    expect(report.confirmation).toBe("host");
+    expect(llm.calls).toHaveLength(0);
+    expect(report.entries.map((e) => e.sha)).toEqual([target]);
+    expect(report.entries[0]!.llmReason).toBe("chosen by the host");
+    expect(worktreeCount(r.dir)).toBe(1);
+  });
+
+  it("accepts short SHAs and applies the limit", async () => {
+    const r = repo(history(""));
+    const report = await resurrect(
+      r.dir,
+      { ...opts, shas: [r.shas[2]!.slice(0, 7), r.shas[1]!.slice(0, 7)], limit: 1 },
+      { llm: byMessage() },
+    );
+    expect(report.confirmation).toBe("host");
+    expect(report.entries).toHaveLength(1);
+    expect(report.entries[0]!.sha).toBe(r.shas[2]);
+  });
+
+  it("rejects unknown SHAs before any worktree or LLM call", async () => {
+    const r = repo(history(""));
+    const llm = byMessage();
+    await expect(resurrect(r.dir, { ...opts, shas: ["deadbee", r.shas[1]!] }, { llm })).rejects.toThrow(
+      /Unknown or ambiguous SHA\(s\): unknown deadbee/,
+    );
+    expect(llm.calls).toHaveLength(0);
+    expect(worktreeCount(r.dir)).toBe(1);
+  });
+
+  it("summons host-chosen fixes even when the scan selected none", async () => {
+    const specs: CommitSpec[] = [{ message: "init", files: { "check.mjs": "process.exit(0);\n", "src/a.js": "const a = 1;\n" } }];
+    for (let i = 0; i < 54; i++) {
+      specs.push({ message: `chore step ${i}`, files: { "src/a.js": `const a = ${i + 2};\n` } });
+    }
+    const r = repo(specs);
+    const llm = byMessage();
+    const report = await resurrect(r.dir, { ...opts, shas: [r.shas[10]!] }, { llm });
+    expect(report.confirmation).toBe("host");
+    expect(llm.calls).toHaveLength(0);
+    expect(report.entries.map((e) => e.sha)).toEqual([r.shas[10]]);
+    expect(worktreeCount(r.dir)).toBe(1);
+  });
+});
+
+describe("resurrect without an LLM", () => {
+  it("summons message-rule fixes by rules and warns about diff-review-only commits", async () => {
+    const saved = clearLlmEnv();
+    try {
+      const r = repo(history(""));
+      const report = await resurrect(r.dir, opts);
+      expect(report.confirmation).toBe("rules");
+      expect(report.entries.map((e) => [e.message, e.label])).toEqual([
+        ["fix: b", "escaped"],
+        ["fix: a", "buried"],
+      ]);
+      for (const e of report.entries) {
+        expect(e.llmReason).toBe("not checked: no LLM configured");
+      }
+      expect(report.warnings.some((w) => w.includes("choose fixes with summon and pass shas"))).toBe(true);
+      expect(worktreeCount(r.dir)).toBe(1);
+    } finally {
+      restoreLlmEnv(saved);
+    }
+  });
+
+  it("lists rules-chosen fixes as unguarded when there is no test suite", async () => {
+    const saved = clearLlmEnv();
+    try {
+      const r = repo(noTestHistory());
+      const report = await resurrect(r.dir, {});
+      expect(report.status).toBe("no-tests");
+      expect(report.confirmation).toBe("rules");
+      expect(report.unguarded.map((u) => u.message)).toEqual(["fix: b", "fix: a"]);
+      for (const u of report.unguarded) {
+        expect(u.llmReason).toBe("not checked: no LLM configured");
+      }
+    } finally {
+      restoreLlmEnv(saved);
+    }
+  });
+
+  it("warns and uses the rules path when the LLM is partly configured", async () => {
+    const saved = clearLlmEnv();
+    try {
+      process.env["HADES_LLM_BASE_URL"] = "http://localhost:9";
+      const r = repo(history(""));
+      const report = await resurrect(r.dir, opts);
+      expect(report.confirmation).toBe("rules");
+      expect(
+        report.warnings.some((w) => w.includes("HADES_LLM_API_KEY") && w.includes("HADES_LLM_MODEL")),
+      ).toBe(true);
+      expect(report.entries.map((e) => e.message)).toEqual(["fix: b", "fix: a"]);
+    } finally {
+      restoreLlmEnv(saved);
+    }
+  });
+
+  it("reports llm confirmation when the engine LLM chose the fixes", async () => {
+    const r = repo(history(""));
+    const report = await resurrect(r.dir, opts, { llm: byMessage() });
+    expect(report.confirmation).toBe("llm");
+  });
+
+  it("keeps a failing LLM's key out of warnings and errors", async () => {
+    const saved = clearLlmEnv();
+    const key = `HADES-KEY-${Date.now().toString(36)}`;
+    let previous: string | undefined;
+    try {
+      previous = process.env["HADES_LLM_API_KEY"];
+      process.env["HADES_LLM_API_KEY"] = key;
+      const failing: LlmClient = {
+        complete: async () => {
+          throw new LlmNetworkError(`boom ${key} down`);
+        },
+      };
+      const r = repo(history(""));
+      const report = await resurrect(r.dir, opts, { llm: failing });
+      expect(report.confirmation).toBe("rules");
+      expect(report.entries.map((e) => e.message)).toEqual(["fix: b", "fix: a"]);
+      for (const warning of report.warnings) expect(warning).not.toContain(key);
+      for (const note of report.llmErrors) expect(note.reason).not.toContain(key);
+      // The whole report, including llmReason on entries, must be free of the key.
+      expect(JSON.stringify(report)).not.toContain(key);
+
+      // Same for the no-tests path (unguarded fixes keep the fallback llmReason).
+      const noTests = repo(noTestHistory());
+      const noTestsReport = await resurrect(noTests.dir, {}, { llm: failing });
+      expect(noTestsReport.status).toBe("no-tests");
+      expect(noTestsReport.unguarded.length).toBeGreaterThan(0);
+      expect(JSON.stringify(noTestsReport)).not.toContain(key);
+    } finally {
+      if (previous === undefined) delete process.env["HADES_LLM_API_KEY"];
+      else process.env["HADES_LLM_API_KEY"] = previous;
+      restoreLlmEnv(saved);
+    }
   });
 });

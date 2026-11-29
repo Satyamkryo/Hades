@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NO_RECORD_TEXT } from "../src/ask/types.js";
 import {
+  ECHO_ABORT_GRACE_MS,
   ECHO_LLM_TIMEOUT_MS,
   echoSystemPrompt,
   echoUserPrompt,
@@ -143,9 +144,48 @@ describe("llmEcho", () => {
       { complete: () => new Promise<string>(() => {}) },
       { sha: SHA, sources: SOURCES, diff: "diff", meta: META },
     );
-    await vi.advanceTimersByTimeAsync(ECHO_LLM_TIMEOUT_MS);
+    // A client that ignores the abort signal is waited on only for the grace period.
+    await vi.advanceTimersByTimeAsync(ECHO_LLM_TIMEOUT_MS + ECHO_ABORT_GRACE_MS);
     const outcome = await outcomePromise;
     expect(outcome.kind).toBe("failed");
+  });
+
+  it("cancels the call on timeout and holds the slot until it stops", async () => {
+    vi.useFakeTimers();
+    let active = 0;
+    let stopCall: (() => void) | undefined;
+    const client = {
+      complete: (_s: string, _u: string, opts?: { signal?: AbortSignal }) =>
+        new Promise<string>((_, reject) => {
+          active += 1;
+          opts?.signal?.addEventListener("abort", () => {
+            // The call winds down a little after the abort, like a real socket would.
+            stopCall = () => {
+              active -= 1;
+              reject(new Error("aborted"));
+            };
+          });
+        }),
+    };
+    let settled = false;
+    const outcomePromise = llmEcho(client, { sha: SHA, sources: SOURCES, diff: "diff", meta: META }).then(
+      (o) => {
+        settled = true;
+        return o;
+      },
+    );
+    await vi.advanceTimersByTimeAsync(ECHO_LLM_TIMEOUT_MS - 1);
+    expect(active).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    // Timed out and aborted, but still running: the slot is not released yet.
+    expect(stopCall).toBeDefined();
+    expect(active).toBe(1);
+    expect(settled).toBe(false);
+    stopCall?.();
+    const outcome = await outcomePromise;
+    expect(active).toBe(0);
+    expect(outcome.kind).toBe("failed");
+    if (outcome.kind === "failed") expect(outcome.reason).toContain("timed out");
   });
 
   it("marks data blocks with a nonce and forbids following them", () => {

@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { HadesConfigError } from "./errors.js";
 import type { LlmClient } from "./llm/types.js";
+import type { SummonLabel } from "./report/types.js";
 
 export interface ResurrectOptions {
   testCommand?: string;
   timeoutMs?: number;
+  /** Host-chosen fixes: 1-50 full or short (7-40 hex) SHAs, matched against the scan. */
+  shas?: string[];
   limit?: number;
   maxCommits?: number;
   maxLlmChecks?: number;
@@ -21,6 +24,7 @@ export interface ResurrectOptions {
 export interface ResolvedOptions {
   testCommand: string;
   timeoutMs: number;
+  shas?: string[];
   limit?: number;
   maxCommits: number;
   maxLlmChecks: number;
@@ -36,7 +40,17 @@ export interface ResolvedOptions {
 export interface ResurrectDeps {
   llm?: LlmClient;
   signal?: AbortSignal;
+  onProgress?: (event: ProgressEvent) => void;
 }
+
+/** Progress phases of a Summoning, for hosts that show progress notifications. */
+export type ProgressEvent =
+  | { phase: "scan"; commitsScanned: number; candidates: number }
+  | { phase: "baseline" }
+  | { phase: "choose"; confirmation: "host" | "rules" | "llm" }
+  | { phase: "summon"; state: "start"; index: number; total: number; sha: string }
+  | { phase: "summon"; state: "done"; index: number; total: number; sha: string; label: SummonLabel }
+  | { phase: "done" };
 
 export const DEFAULT_OPTIONS = {
   testCommand: "npm test",
@@ -56,6 +70,12 @@ const optionsSchema = z
   .object({
     testCommand: nonEmpty.default(DEFAULT_OPTIONS.testCommand),
     timeoutMs: positiveInt.default(DEFAULT_OPTIONS.timeoutMs),
+    shas: z
+      .array(z.string().regex(/^[0-9a-f]{7,40}$/i))
+      .min(1)
+      .max(50)
+      .transform((arr) => arr.map((s) => s.toLowerCase()))
+      .optional(),
     limit: positiveInt.optional(),
     maxCommits: positiveInt.default(DEFAULT_OPTIONS.maxCommits),
     maxLlmChecks: positiveInt.default(DEFAULT_OPTIONS.maxLlmChecks),

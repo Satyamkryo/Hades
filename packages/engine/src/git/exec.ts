@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, type ChildProcess } from "node:child_process";
 import { GitError, HadesAbortError } from "../errors.js";
 
 export interface GitResult {
@@ -56,6 +56,27 @@ export function gitCallCount(): number {
   return gitCalls;
 }
 
+/** Upper bound for waiting on an aborted git child to exit before rejecting. */
+const ABORT_EXIT_GRACE_MS = 5_000;
+
+/**
+ * Node reports an abort as soon as the kill is sent, before the child has exited. Callers
+ * clean up after a rejection (e.g. removing a worktree git is still writing), so wait,
+ * bounded, until the process is really gone.
+ */
+function rejectAfterExit(child: ChildProcess, reject: () => void): void {
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) {
+    reject();
+    return;
+  }
+  const done = (): void => {
+    clearTimeout(timer);
+    reject();
+  };
+  const timer = setTimeout(done, ABORT_EXIT_GRACE_MS);
+  child.once("exit", done);
+}
+
 /**
  * Run git without a shell (arguments are an array, so paths are never parsed by a shell).
  * GIT_TERMINAL_PROMPT=0 stops credential prompts from blocking; LC_ALL=C gives stable
@@ -77,7 +98,7 @@ export function runGit(cwd: string, args: string[], opts: RunGitOptions = {}): P
       },
       (error, stdout, stderr) => {
         if (opts.signal?.aborted) {
-          reject(new HadesAbortError());
+          rejectAfterExit(child, () => reject(new HadesAbortError()));
           return;
         }
         const command = `git ${args.join(" ")}`;
