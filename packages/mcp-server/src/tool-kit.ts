@@ -1,0 +1,122 @@
+import { HadesAbortError, HadesConfigError, type GithubClient, type LlmClient } from "@hades/engine";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
+import type {
+  ServerNotification,
+  ServerRequest,
+  ToolAnnotations,
+} from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+import { log } from "./log.js";
+import { redactDeep } from "./redact.js";
+import { secrets } from "./env.js";
+
+export interface ServerDeps {
+  hadesHome?: string;
+  skillsDir?: string;
+  llm?: LlmClient | null;
+  /** GitHub client override for tests. When undefined, the engine default applies (real client when the repo has a GitHub remote). */
+  github?: GithubClient | null;
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface ToolContext {
+  signal: AbortSignal;
+  deps: ServerDeps;
+  progressToken?: string | number;
+  sendProgress: (message: string, progress: number, total?: number) => Promise<void>;
+}
+
+export class BusyError extends Error {
+  override name = "BusyError";
+}
+
+/** Map an engine error to the one-line tool error text (redaction happens in the wrapper). */
+export function mapError(error: unknown): string {
+  if (error instanceof HadesConfigError) return error.message;
+  if (error instanceof BusyError) return error.message;
+  if (error instanceof HadesAbortError) return "Summoning was cancelled";
+  if (error instanceof Error && error.name === "AbortError") return "Summoning was cancelled";
+  if (error instanceof Error) return `Hades failed: ${error.message}`;
+  return `Hades failed: ${String(error)}`;
+}
+
+export interface ToolDef<I extends z.ZodType, O extends z.ZodType> {
+  name: string;
+  title?: string;
+  description: string;
+  input: I;
+  output: O;
+  annotations: ToolAnnotations;
+  run: (args: z.infer<I>, ctx: ToolContext) => Promise<{ data: z.infer<O>; summary: string }>;
+}
+
+type Extra = RequestHandlerExtra<ServerRequest, ServerNotification>;
+
+/**
+ * Register a tool with strict input, loose output, and redacted results.
+ * Handler errors become `isError` results; the server keeps running.
+ */
+export function defineTool<I extends z.ZodType, O extends z.ZodType>(
+  server: McpServer,
+  def: ToolDef<I, O>,
+  deps: ServerDeps,
+): void {
+  const register = server.registerTool.bind(server) as (
+    name: string,
+    config: Record<string, unknown>,
+    cb: (args: z.infer<I>, extra: Extra) => Promise<unknown>,
+  ) => void;
+  register(
+    def.name,
+    {
+      ...(def.title !== undefined ? { title: def.title } : {}),
+      description: def.description,
+      inputSchema: def.input,
+      outputSchema: def.output,
+      annotations: def.annotations,
+    },
+    async (args: z.infer<I>, extra: Extra) => {
+      const token = extra._meta?.progressToken;
+      const ctx: ToolContext = {
+        signal: extra.signal,
+        deps,
+        ...(token !== undefined ? { progressToken: token } : {}),
+        sendProgress: async (message, progress, total) => {
+          if (token === undefined) return;
+          try {
+            await extra.sendNotification({
+              method: "notifications/progress",
+              params: {
+                progressToken: token,
+                ...(total !== undefined ? { total } : {}),
+                progress,
+                message: redactText(message),
+              },
+            });
+          } catch (error) {
+            log("error", `progress send failed: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        },
+      };
+      const redactAll = <T>(value: T): T => redactDeep(value, secrets(deps.env ?? process.env));
+      const redactText = (text: string): string => redactAll(text);
+      try {
+        const { data, summary } = await def.run(args, ctx);
+        return { content: [{ type: "text" as const, text: redactAll(summary) }], structuredContent: redactAll(data) };
+      } catch (error) {
+        const message = redactAll(mapError(error));
+        // Cancellation is not a failure: the run logs its own single line and
+        // the cancelled request gets no result, so stay quiet here.
+        if (
+          !(error instanceof HadesAbortError) &&
+          !(error instanceof Error && error.name === "AbortError")
+        ) {
+          const label = error instanceof Error ? error.name : typeof error;
+          log("error", `${def.name} failed (${label}): ${message}`);
+        }
+        return { isError: true, content: [{ type: "text" as const, text: message }] };
+      }
+    },
+  );
+}
