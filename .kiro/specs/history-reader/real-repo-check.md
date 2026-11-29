@@ -7,7 +7,7 @@
 - dayjs HEAD: `d3e43be0489ff1d010aca42b3115b6059215ed60` ("chore: update doc")
 - Status before and after every run: clean; HEAD unchanged (the script checks both).
 - Command (all runs): `npm run history-check -- E:\demo\dayjs src/index.js --lines 1,60 --symbol parseDate`
-  (run 2 completed in 2.2 s total, implying `--no-github`; only the env differed).
+  (only the environment differed between runs).
 
 ## Run 1 — normal (local + llm + github without token, github rate-limited)
 
@@ -35,7 +35,7 @@ Real LLM key in env, no `GITHUB_TOKEN`.
 - The fake key value never appeared in any output, warning, or cache row (the
   summary prints only the `***`-redacted message).
 - All echoes fell back to the rule order, byte-identical to the local run
-  (72 / 0 / 2). Total runtime 2.2 s.
+  (72 / 0 / 2). The llm sub-run took 2.2 s (`ms: 2239` in the saved file); the github sub-run of the same command also ran (see the per-run records).
 
 ## Run 3 — github without token, after the rate-limit reset
 
@@ -59,6 +59,39 @@ Real LLM key in env, no `GITHUB_TOKEN`.
   reproducible run to run. The guarantees (verbatim quotes, marked guesses) held in
   every run.
 
+## Per-run records (copied from the saved run files)
+
+Source: the four JSON reports in `~/.hades/history/` (each sub-run has `ms`, `gitCalls`,
+`github` and the echoes). The saved files do not store whether a token was used; that comes
+from each run's console summary, and is marked "not recorded" where this report never
+captured it. The mapping of run to file is inferred from the timestamps and contents.
+
+| File (UTC) | Report run | Sub-run | Duration | Git calls | said / inferred / none | GitHub requests | Rate limited | Commits with a PR | Warnings |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 15:49 | baseline | local | 1190 ms | 9 | 72 / 0 / 2 | 0 (off) | no | n/a | none |
+| 15:49 | baseline | llm | 1196 ms | 9 | 72 / 0 / 2 | 0 (off) | no | n/a | none |
+| 15:49 | baseline | github | 17826 ms | 9 | 72 / 0 / 2 | 29 | yes | 20 | rate limit, resets 16:04:55Z |
+| 16:02 | run 1 | local | 720 ms | 9 | 72 / 0 / 2 | 0 (off) | no | n/a | none |
+| 16:02 | run 1 | llm | 17484 ms | 9 | 71 / 1 / 2 | 0 (off) | no | n/a | none |
+| 16:02 | run 1 | github | 22203 ms | 9 | 72 / 0 / 2 | 1 | yes | 0 | rate limit, resets 16:04:55Z |
+| 16:06 | runs 2 and 3 | local | 661 ms | 9 | 72 / 0 / 2 | 0 (off) | no | n/a | none |
+| 16:06 | run 2 | llm | 2239 ms | 9 | 72 / 0 / 2 | 0 (off) | no | n/a | LLM 401 for 5 commits |
+| 16:06 | run 3 | github | 16972 ms | 9 | 72 / 0 / 2 | 30 | no | 22 | request budget reached (52 commits without context); LLM 401 for 5 commits |
+| 16:12 | run 4 | local | 654 ms | 9 | 72 / 0 / 2 | 0 (off) | no | n/a | none |
+| 16:12 | run 4 | llm | 17840 ms | 9 | 71 / 1 / 2 | 0 (off) | no | n/a | none |
+| 16:12 | run 4 | github | 31856 ms | 9 | 72 / 0 / 2 | 30 | no | 22 | request budget reached (52 commits without context) |
+
+Notes:
+- Run 4, github sub-run: 72 `said` includes one `pr-body` quote (`5f3f878`, PR #2383) and
+  no `issue-body` quote.
+- Samples: in every saved sub-run the first three echoes are `b575c81`, `d0e6738` and
+  `2254635`, all `said` from `commit-message`. They are unchanged except `d0e6738` in the
+  run 1 llm and github sub-runs and the run 4 llm and github sub-runs (a tighter or
+  different quote of the same message). The only other change is `5f3f878`: `inferred` in
+  the llm sub-runs of runs 1 and 4, and `said` from `pr-body` in the run 4 github sub-run.
+- Token used: run 3 no (run summary), run 4 yes (run summary); runs 1 and 2 not recorded.
+- Run 3's github sub-run also carries the 401 LLM warning, so the fake key was still set in
+  that run's environment.
 ## Top haunted files (`rankHaunted`, defaults)
 
 | File | Score | Fixes | Reverts | Churn |
