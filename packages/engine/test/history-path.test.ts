@@ -1,35 +1,52 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { historyDir } from "../src/home/layout.js";
 import { historyPath, isInsideRepo } from "../scripts/history-path.js";
 
 const when = new Date("2024-01-02T03:04:05.678Z");
 
+const tempDirs: string[] = [];
+afterEach(() => {
+  while (tempDirs.length > 0) rmSync(tempDirs.pop() as string, { recursive: true, force: true });
+});
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
 describe("historyPath containment", () => {
-  it("builds a path outside the repo", () => {
-    const home = path.resolve("/home/u");
-    const p = historyPath("/work/proj", "abcdef123", when, home);
+  it("writes to the Repo folder's history directory, outside the repo", () => {
+    const home = tempDir("hades-home-");
+    const repo = path.join(tempDir("hades-work-"), "proj");
+    mkdirSync(repo);
+    const p = historyPath(repo, "abcdef123", when, home);
     expect(p).toBe(
-      path.join(home, ".hades", "history", "proj-abcdef1-2024-01-02T03-04-05-678Z.json"),
+      path.join(historyDir(home, repo), "proj-abcdef1-2024-01-02T03-04-05-678Z.json"),
     );
+    // The old shared history folder is left alone.
+    expect(p.startsWith(path.join(home, "history"))).toBe(false);
   });
 
   it("allows a repo nested under home (outside destination)", () => {
-    const home = path.resolve("/home/u");
+    const home = tempDir("hades-home-");
     const repo = path.join(home, "repo");
+    mkdirSync(repo);
     expect(() => historyPath(repo, "abcdef123", when, home)).not.toThrow();
   });
 
   it("refuses a destination inside the repo (home equals repo)", () => {
-    const home = path.resolve("/home/u");
+    const home = tempDir("hades-home-");
     expect(() => historyPath(home, "abcdef123", when, home)).toThrow(/Refusing/);
   });
 
   it("refuses a destination inside the repo (home nested in repo)", () => {
-    const repo = path.resolve("/work/proj");
+    const repo = tempDir("hades-work-");
     const home = path.join(repo, "sub");
     expect(() => historyPath(repo, "abcdef123", when, home)).toThrow(/Refusing/);
   });
-
   it("rejects empty paths and relative descendants, allows outside and absolute", () => {
     const repo = path.resolve("/a/repo");
     // Empty relative path (same directory).

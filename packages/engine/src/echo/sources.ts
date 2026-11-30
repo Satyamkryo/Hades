@@ -1,5 +1,5 @@
-import type { CommitContext } from "../github/context.js";
-import type { GithubTarget } from "../github/remote.js";
+import type { CommitContext } from "../hosts/context.js";
+import type { GitHost } from "../hosts/types.js";
 import type { HistoryCommit } from "../ask/types.js";
 
 export type SourceKind = "commit-message" | "pr-body" | "review-comment" | "issue-body";
@@ -13,30 +13,25 @@ export interface Source {
   text: string;
 }
 
-function commitUrl(target: GithubTarget | undefined, sha: string): string | undefined {
-  if (target === undefined) {
-    return undefined;
-  }
-  return `https://github.com/${target.owner}/${target.repo}/commit/${sha}`;
-}
+/** At most this many review comments become Sources, so the prompt and the cache key stay small. */
+export const MAX_REVIEW_SOURCES = 5;
 
 /**
  * Collect the records the echo may quote, in rule order: commit message, PR
- * body, issues ascending, then review comments (omitted until the optional
- * task that produces them). URLs come only from GitHub responses, except the
- * commit URL built in GitHub mode.
+ * body, issues ascending, then the first 5 review comments. URLs come only from
+ * host responses, except the commit URL, which the host builds.
  */
 export function collectSources(
   commit: HistoryCommit,
   ctx: CommitContext | undefined,
-  target: GithubTarget | undefined,
+  host: GitHost | undefined,
 ): Source[] {
   const sources: Source[] = [
     {
       id: "commit",
       kind: "commit-message",
       ref: commit.sha,
-      url: commitUrl(target, commit.sha),
+      url: host?.commitUrl(commit.sha),
       text: commit.message,
     },
   ];
@@ -50,6 +45,15 @@ export function collectSources(
       ref: String(issue.number),
       url: issue.url,
       text: issue.body,
+    });
+  }
+  for (const comment of (ctx?.reviewComments ?? []).slice(0, MAX_REVIEW_SOURCES)) {
+    sources.push({
+      id: `review-${comment.id}`,
+      kind: "review-comment",
+      ref: String(comment.id),
+      url: comment.url,
+      text: comment.body,
     });
   }
   return sources;

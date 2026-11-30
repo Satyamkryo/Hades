@@ -10,6 +10,8 @@ export type {
   CandidateRule,
   CommitNote,
   ReportTotals,
+  TestContext,
+  SuggestedTest,
 } from "./report/types.js";
 export { HadesAbortError, HadesConfigError } from "./errors.js";
 export { throwIfAborted } from "./abort.js";
@@ -23,7 +25,14 @@ export type {
   EchoConfidence,
   EchoSource,
 } from "./ask/types.js";
-export type { GithubClient, GhResult, GhPull, GhReviewComment, GhIssue } from "./github/types.js";
+export type {
+  GitHost,
+  HostResult,
+  HostPull,
+  HostIssue,
+  HostReviewComment,
+  RemoteTarget,
+} from "./hosts/types.js";
 export { rankHaunted } from "./haunted/rank-haunted.js";
 export type { RankHauntedOptions } from "./haunted/rank-haunted.js";
 export type { HauntedReport, HauntedFile } from "./ask/types.js";

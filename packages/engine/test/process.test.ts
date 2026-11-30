@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { envWithoutLlmKey, runCommand, terminateRunningCommands } from "../src/summon/process.js";
+import { testCommandEnv, runCommand, terminateRunningCommands } from "../src/summon/process.js";
 
 let dir: string;
 beforeEach(() => {
@@ -36,25 +36,43 @@ async function waitForPidFile(file: string): Promise<void> {
 
 describe("runCommand", () => {
   it("removes case variants only on Windows", () => {
-    const win = envWithoutLlmKey({
+    const win = testCommandEnv({
       HADES_LLM_API_KEY: "exact",
       hades_llm_api_key: "lower",
     }, "win32");
     expect(Object.keys(win).filter((name) => name.toUpperCase() === "HADES_LLM_API_KEY")).toEqual([]);
-    expect(envWithoutLlmKey({
+    expect(testCommandEnv({
       HADES_LLM_API_KEY: "exact",
       hades_llm_api_key: "lower",
     }, "linux")).toMatchObject({ hades_llm_api_key: "lower" });
   });
 
+  it("removes both git host tokens, case-insensitively on Windows only", () => {
+    const source = {
+      GITHUB_TOKEN: "a",
+      github_token: "b",
+      HADES_GITHUB_ENTERPRISE_TOKEN: "c",
+      hades_github_enterprise_token: "d",
+      KEEP_ME: "yes",
+    };
+    const win = testCommandEnv(source, "win32");
+    const left = Object.keys(win).filter((n) => /^(GITHUB_TOKEN|HADES_GITHUB_ENTERPRISE_TOKEN)$/i.test(n));
+    expect(left).toEqual([]);
+    expect(win.KEEP_ME).toBe("yes");
+    const unix = testCommandEnv(source, "linux");
+    expect(unix.GITHUB_TOKEN).toBeUndefined();
+    expect(unix.HADES_GITHUB_ENTERPRISE_TOKEN).toBeUndefined();
+    expect(unix.github_token).toBe("b");
+    expect(unix.hades_github_enterprise_token).toBe("d");
+  });
   it("removes repository overrides without changing unrelated environment variables", () => {
     const source = { git_dir: "other", GIT_DIR: "repo", GIT_WORK_TREE: "tree", KEEP_ME: "yes" };
-    const windows = envWithoutLlmKey(source, "win32");
+    const windows = testCommandEnv(source, "win32");
     expect(windows.git_dir).toBeUndefined();
     expect(windows.GIT_DIR).toBeUndefined();
     expect(windows.GIT_WORK_TREE).toBeUndefined();
     expect(windows.KEEP_ME).toBe("yes");
-    const unix = envWithoutLlmKey(source, "linux");
+    const unix = testCommandEnv(source, "linux");
     expect(unix.git_dir).toBe("other");
     expect(unix.GIT_DIR).toBeUndefined();
     expect(unix.GIT_WORK_TREE).toBeUndefined();

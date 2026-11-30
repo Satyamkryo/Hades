@@ -112,6 +112,36 @@ describe("secrets", () => {
     }
   });
 
+  it("keeps the Enterprise token out of a HadesConfigError result", async () => {
+    const enterprise = "hades-ghe-token-marker-q1w2e3";
+    process.env["HADES_GITHUB_ENTERPRISE_TOKEN"] = enterprise;
+    const home = tempDir("hades-home-");
+    const badRepo = path.join(tmpdir(), `no-such-${enterprise}-repo`);
+    await expect(validateRepo(badRepo)).rejects.toThrow(enterprise);
+    const { client, close } = await connect({ hadesHome: home });
+    try {
+      const result = await client.callTool({ name: "summon", arguments: { repo: badRepo } });
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result)).not.toContain(enterprise);
+    } finally {
+      await close();
+      delete process.env["HADES_GITHUB_ENTERPRISE_TOKEN"];
+    }
+  });
+  it("does not redact the API URL or the git path", async () => {
+    process.env["HADES_GITHUB_API_URL"] = "https://ghe-marker.example/api/v3";
+    process.env["HADES_GIT_PATH"] = "git-marker-path";
+    const { client, close } = await connectProbe(async () => "url https://ghe-marker.example/api/v3 git git-marker-path");
+    try {
+      const result = await client.callTool({ name: "probe", arguments: {} });
+      const text = (result.content as Array<{ text: string }>)[0]!.text;
+      expect(text).toBe("url https://ghe-marker.example/api/v3 git git-marker-path");
+    } finally {
+      await close();
+      delete process.env["HADES_GITHUB_API_URL"];
+      delete process.env["HADES_GIT_PATH"];
+    }
+  });
   it("keeps the key out of a git error result", async () => {
     process.env["HADES_LLM_API_KEY"] = API_KEY;
     const { client, close } = await connectProbe(async () => {

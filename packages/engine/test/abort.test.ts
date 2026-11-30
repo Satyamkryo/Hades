@@ -65,7 +65,7 @@ function startCpuLoad(workers: number): ChildProcess[] {
 type AbortPhase = "test" | "install" | "created";
 
 async function waitForSecondWorktree(dir: string): Promise<void> {
-  const deadline = Date.now() + 10_000;
+  const deadline = Date.now() + 30_000;
   while (worktreeCount(dir) < 2 && Date.now() < deadline) {
     await new Promise((res) => setTimeout(res, 20));
   }

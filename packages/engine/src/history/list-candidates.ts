@@ -2,11 +2,11 @@ import { z } from "zod";
 import { makeNonCodeMatcher, makeTestFileMatcher, selectFiles } from "../classify/files.js";
 import { DEFAULT_OPTIONS } from "../config.js";
 import { HadesConfigError } from "../errors.js";
-import { runGit } from "../git/exec.js";
 import { existingCommits } from "../git/verify-shas.js";
 import { validateRepo } from "../repo/validate.js";
 import type { CandidateRule } from "../report/types.js";
 import { selectCandidates } from "./candidates.js";
+import { readFilesForCommits } from "./commit-files.js";
 import { scanCommits } from "./scan.js";
 
 export interface ListCandidatesOptions {
@@ -24,6 +24,8 @@ export interface CandidatePreview {
   files: string[];
   /** Files a Summoning would revert (neither test nor non-code). */
   wouldRevert: string[];
+  /** True when `wouldRevert` is empty: only test or non-code files changed. */
+  nothingToRevert: boolean;
   skippedTests: string[];
   skippedNonCode: string[];
 }
@@ -69,46 +71,6 @@ export function resolveListCandidatesOptions(
 }
 
 /**
- * Read the files changed by the newest `maxCommits` commits in one git call.
- * `-z` keeps spaces and unicode unquoted; `--no-renames` shows a rename as
- * delete + add so each path is classified on its own. Records start with
- * `%x1e` + SHA, then a NUL/newline separator, then NUL-separated paths
- * (verified byte-for-byte: `\x1e<sha>\0\n<path>\0...`). Merge and root commits
- * have no counterpart in `scanCommits` output and are ignored by the caller.
- */
-async function readFilesForCommits(
-  repo: string,
-  maxCommits: number,
-  head: string,
-): Promise<Map<string, string[]>> {
-  const { stdout } = await runGit(repo, [
-    "log",
-    "-n",
-    String(maxCommits),
-    "--no-renames",
-    "--name-only",
-    "-z",
-    "--format=%x1e%H",
-    head,
-  ]);
-  const map = new Map<string, string[]>();
-  // A boundary is a record separator + 40-hex SHA at the start of the output or
-  // right after a NUL/newline, followed by the exact framing (`\0\n`, or `\n`
-  // for commits without a file list). Everything else belongs to file names.
-  const boundary = /(?:^|(?<=[\0\n]))\x1e([0-9a-f]{40})(\0\n|\n|(?=\x1e|$))/gi;
-  const marks = [...stdout.matchAll(boundary)];
-  marks.forEach((m, i) => {
-    const bodyStart = m.index! + m[0].length;
-    const bodyEnd = i + 1 < marks.length ? marks[i + 1]!.index! : stdout.length;
-    const files = stdout
-      .slice(bodyStart, bodyEnd)
-      .split("\0")
-      .filter((p) => p.length > 0);
-    map.set(m[1]!, files);
-  });  return map;
-}
-
-/**
  * Preview the fixes a Summoning would try: validate, scan and select
  * Candidates with the engine's candidate rules, and attach the files each
  * Candidate changed. Runs no tests, creates no worktree, needs no LLM and
@@ -137,21 +99,28 @@ export async function listCandidates(
 
   const isTest = makeTestFileMatcher(opts.extraTestPatterns);
   const isNonCode = makeNonCodeMatcher(opts.extraNonCodePatterns);
-  const previews: CandidatePreview[] = selection.candidates.map((c) => {
-    const files = filesBySha.get(c.sha) ?? [];
+  const warnings: string[] = [];
+  const previews: CandidatePreview[] = [];
+  for (const c of selection.candidates) {
+    const files = filesBySha.get(c.sha);
+    if (files === undefined) {
+      // Never treat an unknown file list as empty: that would claim "nothing to revert".
+      warnings.push(`Dropped commit ${c.sha}: its changed files could not be read`);
+      continue;
+    }
     const sel = selectFiles(files, { isTest, isNonCode });
-    return {
+    previews.push({
       sha: c.sha,
       message: c.message,
       matchedRules: [...c.matchedRules],
       files,
       wouldRevert: sel.source,
+      nothingToRevert: sel.source.length === 0,
       skippedTests: sel.skippedTest,
       skippedNonCode: sel.skippedNonCode,
-    };
-  });
+    });
 
-  const warnings: string[] = [];
+  }
   const found = await existingCommits(
     validated.repo,
     previews.map((p) => p.sha),

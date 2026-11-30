@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chooseLlm } from "../src/resurrect.js";
 import { createFakeLlm } from "./helpers/fake-llm.js";
@@ -58,5 +60,34 @@ describe("chooseLlm", () => {
       expect(choice.warning).toContain("HADES_LLM_MODEL");
       expect(choice.warning).not.toContain("HADES_LLM_BASE_URL");
     }
+  });
+});
+
+describe("chooseLlm timeout", () => {
+  async function withSlowServer(delayMs: number, run: (url: string) => Promise<void>): Promise<void> {
+    const server = createServer((_req, res) => {
+      setTimeout(() => {
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ choices: [{ message: { content: "{}" } }] }));
+      }, delayMs);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      await run(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }
+
+  it("builds the client with the given timeout instead of the 30 s default", async () => {
+    await withSlowServer(300, async (url) => {
+      setEnv({ HADES_LLM_BASE_URL: url, HADES_LLM_API_KEY: "k", HADES_LLM_MODEL: "m" });
+      const short = chooseLlm({}, process.env, undefined, 100);
+      const long = chooseLlm({}, process.env, undefined, 5_000);
+      if (short.kind !== "llm" || long.kind !== "llm") throw new Error("expected clients");
+      await expect(short.client.complete("s", "u")).rejects.toThrow(/timed out/);
+      await expect(long.client.complete("s", "u")).resolves.toBe("{}");
+    });
   });
 });

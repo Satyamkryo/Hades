@@ -31,7 +31,7 @@ export function registerRankHaunted(server: McpServer, deps: ServerDeps): void {
   defineTool(server, {
     name: "rank_haunted",
     description:
-      "Rank files by past fixes, reverts and Escaped souls. Reads git history and saved reports only.",
+      "Rank files by past fixes, reverts and Escaped souls. Reads git history and saved reports. May tidy Hades's own storage under ~/.hades (moving legacy reports into this repo's folder); never changes the repo.",
     input: inputSchema,
     output: outputSchema,
     annotations: { readOnlyHint: true, openWorldHint: false },

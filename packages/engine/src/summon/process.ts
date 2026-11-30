@@ -64,14 +64,24 @@ export async function terminateRunningCommands(): Promise<void> {
   ]);
 }
 
-export function envWithoutLlmKey(
+/**
+ * Environment for a repo's test or install command: no LLM key and no git host token, so a
+ * script of the repo cannot print them into a test output excerpt.
+ */
+export function testCommandEnv(
   source: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform,
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...source, CI: "true" };
   for (const name of Object.keys(env)) {
     const key = platform === "win32" ? name.toUpperCase() : name;
-    if (key === "HADES_LLM_API_KEY" || key === "GIT_DIR" || key === "GIT_WORK_TREE") {
+    if (
+      key === "HADES_LLM_API_KEY" ||
+      key === "GITHUB_TOKEN" ||
+      key === "HADES_GITHUB_ENTERPRISE_TOKEN" ||
+      key === "GIT_DIR" ||
+      key === "GIT_WORK_TREE"
+    ) {
       delete env[name];
     }
   }
@@ -81,7 +91,7 @@ export function envWithoutLlmKey(
 /** Run a shell command line with a timeout; keeps only the last `excerptChars` of output. */
 export function runCommand(cmd: string, cwd: string, opts: RunOptions): Promise<RunResult> {
   const start = Date.now();
-  const env = envWithoutLlmKey(process.env);
+  const env = testCommandEnv(process.env);
   if (opts.signal?.aborted) return Promise.reject(new HadesAbortError());
 
   return new Promise<RunResult>((resolve, reject) => {

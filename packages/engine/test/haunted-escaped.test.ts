@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { gitCallCount } from "../src/git/exec.js";
+import { reportsDir as reportsDirFor } from "../src/home/layout.js";
 import { rankHaunted } from "../src/haunted/rank-haunted.js";
 import { makeRepo } from "./helpers/repo.js";
 
@@ -50,7 +51,7 @@ function snapshotMtimes(dir: string): Map<string, number> {
 }
 
 describe("rankHaunted escaped souls", () => {
-  it("adds escapedSouls from the newest matching report only, skips invalid reports, leaves mtimes unchanged", async () => {
+  it("adds escapedSouls from the newest matching report only, skips invalid reports, moves this repo's legacy reports with their mtimes", async () => {
     const repo = makeHauntedRepo();
     const home = makeTemp("hades-home-");
     const reportsDir = path.join(home, "reports");
@@ -59,6 +60,7 @@ describe("rankHaunted escaped souls", () => {
       const [fixSha] = repo.shas;
       const fakeSha = "a".repeat(40);
       const now = Date.now();
+      const oldMtime = now - 3000;
 
       // Older matching report: must lose to the newer one.
       writeReport(
@@ -101,16 +103,14 @@ describe("rankHaunted escaped souls", () => {
         now,
       );
 
-      const before = snapshotMtimes(reportsDir);
       const beforeCalls = gitCallCount();
       const report = await rankHaunted(repo.dir, {}, { hadesHome: home });
-      const after = snapshotMtimes(reportsDir);
-
-      expect(after).toEqual(before);
-      expect(readdirSync(reportsDir).sort()).toEqual(
-        ["bad-json.json", "bad-schema.json", "new-match.json", "old-match.json", "other-repo.json"].sort(),
-      );
-      // No extra git calls: escaped souls are file reads only (6 total).
+      // This repo's three reports with a string repo moved to the Repo folder with their mtimes;
+      // other repos' and invalid files stay in the legacy folder.
+      const repoReports = reportsDirFor(home, repo.dir);
+      expect(readdirSync(repoReports).sort()).toEqual(["bad-schema.json", "new-match.json", "old-match.json"]);
+      expect(statSync(path.join(repoReports, "old-match.json")).mtimeMs).toBe(oldMtime);
+      expect(readdirSync(reportsDir).sort()).toEqual(["bad-json.json", "other-repo.json"]);      // No extra git calls: escaped souls are file reads only (6 total).
       expect(gitCallCount() - beforeCalls).toBe(6);
 
       expect(report.report).toBe("new-match.json");
@@ -130,7 +130,34 @@ describe("rankHaunted escaped souls", () => {
     }
   });
 
-  it("omits escapedSouls and report when no report matches", async () => {
+  it("reads the Repo folder first and still reads the legacy folder", async () => {
+    const repo = makeHauntedRepo();
+    const home = makeTemp("hades-home-");
+    const legacy = path.join(home, "reports");
+    const folder = reportsDirFor(home, repo.dir);
+    mkdirSync(legacy, { recursive: true });
+    mkdirSync(folder, { recursive: true });
+    try {
+      const [fixSha] = repo.shas;
+      const now = Date.now();
+
+      const entry = (file: string) => ({
+        repo: repo.dir,
+        entries: [{ sha: fixSha, label: "escaped", filesReverted: [file] }],
+      });
+      // Same name in both folders with different bytes: the Repo folder wins and the legacy file stays.
+      writeReport(folder, "same.json", entry("src/a.ts"), now - 1000);
+      writeReport(legacy, "same.json", entry("src/b.ts"), now);
+      const report = await rankHaunted(repo.dir, {}, { hadesHome: home });
+      expect(report.report).toBe("same.json");
+      const byPath = new Map(report.files.map((f) => [f.path, f]));
+      expect(byPath.get("src/a.ts")?.escapedSouls).toEqual([fixSha]);
+      expect(byPath.get("src/b.ts")?.escapedSouls).toBeUndefined();
+      expect(readdirSync(legacy)).toEqual(["same.json"]);
+    } finally {
+      repo.cleanup();
+    }
+  });  it("omits escapedSouls and report when no report matches", async () => {
     const repo = makeHauntedRepo();
     const home = makeTemp("hades-home-");
     const reportsDir = path.join(home, "reports");

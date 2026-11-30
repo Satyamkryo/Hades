@@ -1,15 +1,15 @@
-import { join } from "node:path";
-import { homedir } from "node:os";
+import { defaultHadesHome } from "../home/layout.js";
 import { redact } from "../report/redact.js";
 import { existingCommits } from "../git/verify-shas.js";
 import { validateRepo } from "../repo/validate.js";
 import { openCache, type HistoryCache, type CommitMeta } from "../cache/store.js";
 import { buildEchoes } from "../echo/build.js";
-import type { CommitContext } from "../github/context.js";
-import { gatherContext } from "../github/context.js";
-import { createGithubClient } from "../github/client.js";
-import type { GithubClient } from "../github/types.js";
-import { readGithubTarget } from "../github/remote.js";
+import type { CommitContext } from "../hosts/context.js";
+import { gatherContext } from "../hosts/context.js";
+import { readHostSettings, type HostSettings } from "../hosts/config.js";
+import { createHost } from "../hosts/create.js";
+import { readRemoteTarget } from "../hosts/remote.js";
+import type { GitHost } from "../hosts/types.js";
 import type { LlmClient } from "../llm/types.js";
 import {
   readBlame,
@@ -25,7 +25,8 @@ import type { ParsedLogCommit } from "./parse-log.js";
 import type { BlameRange, HistoryAnswer, HistoryCommit } from "./types.js";
 
 export interface HistoryDeps {
-  github?: GithubClient | null;
+  /** Used instead of the adapter (tests). `null` turns host reads off. */
+  host?: GitHost | null;
   llm?: LlmClient | null;
   llmModel?: string;
   hadesHome?: string;
@@ -34,6 +35,9 @@ export interface HistoryDeps {
 }
 
 export type { AskHistoryOptions };
+/** Host request budget for a repo whose own host has no token, and with one. */
+const HOST_BUDGET_ANONYMOUS = 30;
+const HOST_BUDGET_WITH_TOKEN = 100;
 
 interface CachedCommitRead {
   commits: ParsedLogCommit[];
@@ -85,8 +89,8 @@ function fromMeta(meta: CommitMeta): ParsedLogCommit {
 /**
  * Answer "what does history say about this file?": the commits that touched a
  * file, line range or symbol, one echo per commit, and warnings. Read-only:
- * git and GitHub are only read, and the only file written is the cache at
- * `<hadesHome>/<repo-id>.db`.
+ * git and the git host are only read, and the only file written is the cache at
+ * `<hadesHome>/<repo-id>/cache.db`.
  */
 export async function askHistory(
   repo: string,
@@ -95,11 +99,13 @@ export async function askHistory(
   deps: HistoryDeps = {},
 ): Promise<HistoryAnswer> {
   const env = deps.env ?? process.env;
-  const token = env["GITHUB_TOKEN"];
+  const settings = readHostSettings(env);
   const apiKey = env["HADES_LLM_API_KEY"];
-  const safe = (text: string): string => redact(redact(text, token), apiKey);
+  // Every Host token and the LLM key are removed from every warning and error message.
+  const safe = (text: string): string =>
+    [...settings.secrets(), apiKey].reduce<string>((out, secret) => redact(out, secret), text);
   try {
-    const answer = await askHistoryInner(repo, file, options, deps, env);
+    const answer = await askHistoryInner(repo, file, options, deps, env, settings);
     return { ...answer, warnings: answer.warnings.map(safe) };
   } catch (error) {
     if (error instanceof Error) {
@@ -115,6 +121,7 @@ async function askHistoryInner(
   options: AskHistoryOptions,
   deps: HistoryDeps,
   env: NodeJS.ProcessEnv,
+  settings: HostSettings,
 ): Promise<HistoryAnswer> {
   const resolved = resolveAskOptions(options);
   const validated = await validateRepo(repo);
@@ -129,7 +136,7 @@ async function askHistoryInner(
   };
 
   const { cache, warning: cacheWarning } = openCache(repoRoot, {
-    hadesHome: deps.hadesHome ?? join(homedir(), ".hades"),
+    hadesHome: deps.hadesHome ?? defaultHadesHome(),
   });
   const warnings: string[] = [];
   if (cacheWarning !== undefined) {
@@ -137,7 +144,7 @@ async function askHistoryInner(
   }
   try {
     if (head === null) {
-      return { ...base, headSha: null, github: { mode: "local" }, blame: [], commits: [], echoes: [], warnings };
+      return { ...base, headSha: null, host: { mode: "local" }, blame: [], commits: [], echoes: [], warnings };
     }
 
     const readOpts = {
@@ -230,32 +237,54 @@ async function askHistoryInner(
       blame: blameOnly,
     });
 
-    let github: HistoryAnswer["github"] = { mode: "local" };
+    let hostAnswer: HistoryAnswer["host"] = { mode: "local" };
+    let host: GitHost | undefined;
     let contexts = new Map<string, CommitContext>();
-    const target = await readGithubTarget(repoRoot);
-    if (target !== undefined) {
-      const repoName = `${target.owner}/${target.repo}`;
-      const client =
-        deps.github !== undefined
-          ? deps.github
-          : createGithubClient({ token: env["GITHUB_TOKEN"], timeoutMs: resolved.githubTimeoutMs });
-      if (client === null || resolved.maxGithubRequests === 0) {
-        github = { mode: "github", repo: repoName, disabled: true, requests: 0, rateLimited: false };
+    const target = await readRemoteTarget(repoRoot, settings.known);
+    // Configuration warnings explain why an Enterprise repo is local-only, so they are shown
+    // in Host mode or when the variable was set.
+    if (target.kind !== "local" || (env["HADES_GITHUB_API_URL"]?.trim() ?? "") !== "") {
+      warnings.push(...settings.warnings);
+    }
+    if (target.kind !== "local") {
+      const adapter = createHost(target, settings, { timeoutMs: resolved.hostTimeoutMs });
+      // A given host (or null) replaces the adapter for requests; links still come from a host.
+      const reader = deps.host !== undefined ? deps.host : adapter;
+      host = deps.host ?? adapter;
+      const budget =
+        resolved.maxHostRequests ??
+        ((settings.tokenFor(target.host)?.trim() ?? "") !== ""
+          ? HOST_BUDGET_WITH_TOKEN
+          : HOST_BUDGET_ANONYMOUS);
+      if (reader === null || reader === undefined || budget === 0) {
+        hostAnswer = {
+          mode: target.kind,
+          host: target.host,
+          project: target.project,
+          disabled: true,
+          requests: 0,
+          rateLimited: false,
+        };
       } else {
-        const context = await gatherContext(commits, target, client, cache, {
-          maxRequests: resolved.maxGithubRequests,
-          ttlMs: resolved.githubTtlMs,
+        const context = await gatherContext(commits, reader, cache, {
+          maxRequests: budget,
+          ttlMs: resolved.hostTtlMs,
           now: deps.now ?? Date.now,
         });
         contexts = context.byCommit;
-        github = { mode: "github", repo: repoName, requests: context.requests, rateLimited: context.rateLimited };
+        hostAnswer = {
+          mode: target.kind,
+          host: target.host,
+          project: target.project,
+          requests: context.requests,
+          rateLimited: context.rateLimited,
+        };
         warnings.push(...context.warnings);
       }
     }
-
     const built = await buildEchoes(
       commits.map((commit) => ({ commit, context: contexts.get(commit.sha) })),
-      target,
+      host,
       cache,
       { llm: deps.llm, llmModel: deps.llmModel, env },
       { maxLlmChecks: resolved.maxLlmChecks },
@@ -274,7 +303,7 @@ async function askHistoryInner(
     return {
       ...base,
       headSha: head,
-      github,
+      host: hostAnswer,
       blame: blameRanges.filter((r) => existing.has(r.sha)),
       commits: kept,
       echoes: built.echoes.filter((e) => keptShas.has(e.sha)),

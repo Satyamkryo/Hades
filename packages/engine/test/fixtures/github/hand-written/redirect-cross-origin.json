@@ -1,0 +1,15 @@
+{
+  "project": "octo/lib",
+  "description": "302 to another origin",
+  "call": "commitPulls",
+  "arg": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "exchanges": [
+    {
+      "path": "/repos/octo/lib/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/pulls",
+      "status": 302,
+      "headers": {
+        "location": "https://other.example.test/steal"
+      }
+    }
+  ]
+}

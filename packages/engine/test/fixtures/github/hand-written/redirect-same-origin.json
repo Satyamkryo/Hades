@@ -1,0 +1,23 @@
+{
+  "project": "octo/lib",
+  "description": "301 to the renamed repo on the same origin, then 200",
+  "call": "commitPulls",
+  "arg": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "exchanges": [
+    {
+      "path": "/repos/octo/lib/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/pulls",
+      "status": 301,
+      "headers": {
+        "location": "{api}/repositories/12345/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/pulls"
+      }
+    },
+    {
+      "path": "/repositories/12345/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/pulls",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": []
+    }
+  ]
+}

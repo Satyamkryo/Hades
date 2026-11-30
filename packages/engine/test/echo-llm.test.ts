@@ -10,7 +10,7 @@ import {
   verifyLlmAnswer,
   type LlmAnswer,
 } from "../src/echo/llm-echo.js";
-import type { Source } from "../src/echo/sources.js";
+import type { Source, SourceKind } from "../src/echo/sources.js";
 
 const SHA = "a".repeat(40);
 const META = { prNumber: 7, issueNumbers: [12], url: "https://example.invalid/pr/7" };
@@ -203,7 +203,7 @@ describe("llmEcho", () => {
         fc.array(
           fc.record({
             id: fc.string({ minLength: 1, maxLength: 20 }),
-            kind: fc.constantFrom("commit-message", "pr-body", "issue-body", "review-comment"),
+            kind: fc.constantFrom<SourceKind>("commit-message", "pr-body", "issue-body", "review-comment"),
             ref: fc.string({ minLength: 1, maxLength: 20 }),
             text: fc.string({ maxLength: 600 }),
           }),
@@ -229,5 +229,18 @@ describe("llmEcho", () => {
       ),
       { numRuns: 100 },
     );
+  });
+});
+
+describe("verifyLlmAnswer list markers", () => {
+  it("trims a leading list marker of a PR body quote but not of a commit message", () => {
+    const sources: Source[] = [
+      { id: "commit", kind: "commit-message", ref: SHA, text: "* fixed the payment timeout" },
+      { id: "pr", kind: "pr-body", ref: "7", url: META.url, text: "* retries the API\n* adds a log" },
+    ];
+    const pr = verifyLlmAnswer(SHA, sources, META, { quote: "* retries the API", source: "pr" });
+    expect(pr).toMatchObject({ confidence: "said", text: "retries the API", truncated: true });
+    const commit = verifyLlmAnswer(SHA, sources, META, { quote: "* fixed the payment timeout", source: "commit" });
+    expect(commit).toMatchObject({ confidence: "said", text: "* fixed the payment timeout", truncated: false });
   });
 });

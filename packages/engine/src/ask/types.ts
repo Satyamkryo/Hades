@@ -60,9 +60,17 @@ export interface HistoryAnswer {
   headSha: string | null;
   lines?: [number, number];
   symbol?: string;
-  github:
+  /** Which git host the answer used. A later adapter adds its own `mode` value. */
+  host:
     | { mode: "local" }
-    | { mode: "github"; repo: string; disabled?: true; requests: number; rateLimited: boolean };
+    | {
+        mode: "github";
+        host: string;
+        project: string;
+        disabled?: true;
+        requests: number;
+        rateLimited: boolean;
+      };
   blame: BlameRange[];
   commits: HistoryCommit[];
   /** One echo per commit, in the same order. */

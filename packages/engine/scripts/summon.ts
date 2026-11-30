@@ -1,8 +1,9 @@
-import { homedir } from "node:os";
 import path from "node:path";
 import { resurrect, type ResurrectOptions } from "../src/index.js";
+import { defaultHadesHome } from "../src/home/layout.js";
 import { saveReport } from "../src/report/store.js";
 import { parseSummonArgs, USAGE } from "./summon-args.js";
+import { formatProgress } from "./summon-progress.js";
 import { recoveryLines } from "./summon-recovery.js";
 import { CTRL_C_NOTE, exitCodeFor, formatSummary } from "./summon-format.js";
 import { terminateRunningCommands } from "../src/summon/process.js";
@@ -46,10 +47,12 @@ async function main(): Promise<number> {
   if (args.limit !== undefined) options.limit = args.limit;
   if (args.testCommand !== undefined) options.testCommand = args.testCommand;
   if (args.timeoutMs !== undefined) options.timeoutMs = args.timeoutMs;
+  if (args.suggestTests === true) options.suggestTests = true;
   console.log(CTRL_C_NOTE);
   const controller = new AbortController();
   const run = resurrect(repo, Object.keys(options).length > 0 ? options : undefined, {
     signal: controller.signal,
+    onProgress: (event) => console.log(formatProgress(event)),
   });
   // Print-only recovery: the commands are shown, never run. Exit 130 = 128 + SIGINT.
   // Every wait here is bounded so a hung git/filesystem call cannot prevent
@@ -76,7 +79,7 @@ async function main(): Promise<number> {
   if (controller.signal.aborted) return 130;
   for (const line of formatSummary(report, { testCommand: args.testCommand !== undefined })) console.log(line);
 
-  const hadesHome = path.join(homedir(), ".hades");
+  const hadesHome = defaultHadesHome();
   const file = await saveReport(report, { hadesHome });
   console.log(`Report: ${file}`);
   return exitCodeFor(report.status);

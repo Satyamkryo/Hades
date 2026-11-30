@@ -54,9 +54,30 @@ export function formatSummary(
         `[reverted: ${e.filesReverted.join(", ") || "none"}]${lost}`,
     );
   }
+  lines.push(...formatTestContexts(report));
   return lines;
 }
 
+/** Test context and Suggested tests of the Escaped souls. Nothing here is added to the repo. */
+export function formatTestContexts(report: UnderworldReport): string[] {
+  const lines: string[] = [];
+  for (const e of report.entries) {
+    const context = e.testContext;
+    if (context === undefined) continue;
+    lines.push(`Test context for ${shortSha(e.sha)} ${firstLine(e.message)}:`);
+    lines.push(`  test command: ${context.testCommand}`);
+    lines.push(`  related tests: ${context.relatedTests.join(", ") || "none found"}`);
+    lines.push(`  fix diff${context.fixDiffTruncated ? " (truncated)" : ""}:`);
+    for (const l of context.fixDiff.split(/\r?\n/)) lines.push(`    ${l}`);
+    const test = e.suggestedTest;
+    if (test !== undefined) {
+      lines.push(`Suggested test for ${shortSha(e.sha)}: ${test.path} (not added to the repo, not run)`);
+      lines.push(`  ${test.explanation}`);
+      for (const l of test.code.split(/\r?\n/)) lines.push(`    ${l}`);
+    }
+  }
+  return lines;
+}
 export function exitCodeFor(status: UnderworldReport["status"]): number {
   return status === "baseline-failed" ? 2 : 0;
 }

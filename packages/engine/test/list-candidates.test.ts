@@ -81,6 +81,19 @@ describe("listCandidates", () => {
     expect(fix.skippedNonCode).toEqual(["README.md"]);
   });
 
+  it("marks Candidates with nothing to revert", async () => {
+    const r = repo([
+      { message: "init", files: { "src/a.ts": "const x = 1;\n" } },
+      { message: "fix the crash on empty input", files: fixFiles("v2") },
+      { message: "fix the docs typo", files: { "README.md": "# docs\n" } },
+      { message: "fix the flaky test", files: { "src/a.test.ts": "test('flaky');\n" } },
+    ]);
+    const list = await listCandidates(r.dir);
+    const byMessage = new Map(list.candidates.map((c) => [c.message, c]));
+    expect(byMessage.get("fix the crash on empty input")).toMatchObject({ nothingToRevert: false });
+    expect(byMessage.get("fix the docs typo")).toMatchObject({ nothingToRevert: true, wouldRevert: [] });
+    expect(byMessage.get("fix the flaky test")).toMatchObject({ nothingToRevert: true, wouldRevert: [] });
+  });
   it("uses message mode for a large history and lists only matched fixes", async () => {
     const specs = Array.from({ length: 55 }, (_, i) => ({
       message: i === 10 || i === 30 || i === 50 ? `fix thing ${i}` : `chore step ${i}`,

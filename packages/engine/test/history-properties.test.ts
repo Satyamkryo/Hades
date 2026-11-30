@@ -12,16 +12,17 @@ import { makeNonCodeMatcher, makeTestFileMatcher } from "../src/classify/files.j
 import { ruleOrderEcho, type RuleEchoMeta } from "../src/echo/rule-order.js";
 import { collectSources, type Source } from "../src/echo/sources.js";
 import { parseLog } from "../src/ask/parse-log.js";
-import type { GhPull } from "../src/github/types.js";
-import { createFakeGithub } from "./helpers/fake-github.js";
+import type { HostPull, HostReviewComment } from "../src/hosts/types.js";
+import { createFakeHost, isDroppedReviewComment } from "./helpers/fake-host.js";
 import {
   historyRepoPlan,
   scriptHistoryCase,
   type HistoryRepoPlan,
+  type LlmScriptKind,
 } from "./helpers/history-arbitraries.js";
 import { extraPatternCase } from "./helpers/arbitraries.js";
 import { parsePropertyRuns, parsePropertyTimeoutMs } from "./helpers/property-runs.js";
-import { git, makeRepo as makeRepoRaw, type TestRepo } from "./helpers/repo.js";
+import { git, makeRepo as makeRepoRaw, type CommitSpec, type TestRepo } from "./helpers/repo.js";
 
 // History-reader correctness properties (requirements 11.1.1-5, 5.3, 5.14).
 // Offline: fake GitHub and LLM clients, temp cache dirs, fixed clock.
@@ -31,7 +32,7 @@ const PROPERTY_TIMEOUT = parsePropertyTimeoutMs(process.env.HADES_PROPERTY_TIMEO
 
 const createdRepos: string[] = [];
 const createdHomes: string[] = [];
-function makeRepo(commits: { message: string; files: Record<string, string | null> }[]): TestRepo {
+function makeRepo(commits: CommitSpec[]): TestRepo {
   const r = makeRepoRaw(commits);
   createdRepos.push(r.dir);
   return r;
@@ -47,12 +48,14 @@ afterAll(() => {
 });
 
 const FIXED_NOW = 1_000_000;
+// The budget is large enough for every request of the review pass too: at most 12 commits, each
+// with one pull request, up to 3 issues and one review-comment request.
 const CAPS = {
   maxCommits: 50,
   excerptChars: 4000,
-  maxGithubRequests: 1000,
-  githubTimeoutMs: 5000,
-  githubTtlMs: 86_400_000,
+  maxHostRequests: 1000,
+  hostTimeoutMs: 5000,
+  hostTtlMs: 86_400_000,
   maxLlmChecks: 1000,
 };
 
@@ -67,11 +70,23 @@ function storedMessage(repo: TestRepo): (sha: string) => string {
   return (sha: string) => git(repo.dir, "log", "-1", "--format=%B", sha).replace(/\r?\n$/, "");
 }
 
-function choosePull(pulls: GhPull[]): GhPull | undefined {
+function choosePull(pulls: HostPull[]): HostPull | undefined {
   return [...pulls].sort((a, b) => Number(b.merged) - Number(a.merged) || a.number - b.number)[0];
 }
 
-function expectedSources(setup: RunSetup, sha: string, pr: GhPull | undefined): Source[] {
+function byDateThenId(a: HostReviewComment, b: HostReviewComment): number {
+  return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id - b.id;
+}
+/** The review comments that reach the Sources: dropped ones removed, oldest first, at most 5. */
+function expectedReviewSources(plan: HistoryRepoPlan, pr: HostPull | undefined): Source[] {
+  if (pr === undefined) return [];
+  return (plan.reviewCommentsByPr[pr.number] ?? [])
+    .filter((c) => !isDroppedReviewComment(c))
+    .sort(byDateThenId)
+    .slice(0, 5)
+    .map((c) => ({ id: `review-${c.id}`, kind: "review-comment" as const, ref: String(c.id), url: c.url, text: c.body }));
+}
+function expectedSources(setup: RunSetup, sha: string, pr: HostPull | undefined): Source[] {
   const message = setup.storedMessage(sha);
   // Same shape as collectSources with the property repos' GitHub target.
   // Commits whose pulls errored have no PR source, mirroring gatherContext.
@@ -85,10 +100,11 @@ function expectedSources(setup: RunSetup, sha: string, pr: GhPull | undefined): 
   if (pr !== undefined) {
     sources.push({ id: "pr", kind: "pr-body", ref: String(pr.number), url: pr.url, text: pr.body });
   }
+  sources.push(...expectedReviewSources(setup.plan, pr));
   return sources;
 }
 
-function expectedMeta(setup: RunSetup, sha: string, pr: GhPull | undefined): RuleEchoMeta {
+function expectedMeta(setup: RunSetup, sha: string, pr: HostPull | undefined): RuleEchoMeta {
   const message = setup.storedMessage(sha);
   return {
     prNumber: pr?.number,
@@ -97,12 +113,12 @@ function expectedMeta(setup: RunSetup, sha: string, pr: GhPull | undefined): Rul
   };
 }
 
-/** Answer content: everything but the diagnostic `github.requests` counter. */
+/** Answer content: everything but the diagnostic `host.requests` counter. */
 function comparable(answer: HistoryAnswer): unknown {
-  const { github, ...rest } = answer;
+  const { host, ...rest } = answer;
   return {
     ...rest,
-    github: { ...github, requests: 0 },
+    host: { ...host, requests: 0 },
     warnings: answer.warnings.filter((w) => !w.startsWith("cache:")),
   };
 }
@@ -141,25 +157,46 @@ describe("history pure properties", () => {
   });
 });
 
+/** A plan where an LLM quote of a surviving review comment is certain to be offered. */
+const reviewQuotePlan: HistoryRepoPlan = fc.sample(
+  historyRepoPlan.filter(
+    (plan) =>
+      plan.lines === undefined &&
+      plan.llmScripts.some(
+        (script, i) =>
+          script === "review-quote" &&
+          plan.pullsByIndex[i] !== undefined &&
+          !plan.pullErrors.includes(i) &&
+          (plan.reviewCommentsByPr[plan.pullsByIndex[i]![0]!.number] ?? []).some(
+            (c) => !isDroppedReviewComment(c),
+          ),
+      ),
+  ),
+  { numRuns: 1, seed: 7 },
+)[0]!;
+
 describe("history properties", () => {
   it("echoes cite existing commits, verbatim quotes and marked guesses", async () => {
+    let reviewQuotes = 0;
     await fc.assert(
       fc.asyncProperty(historyRepoPlan, async (plan) => {
         const repo = makeRepo(plan.commits);
         git(repo.dir, "remote", "add", "origin", "https://github.com/octo/prop.git");
         const setup: RunSetup = { repo, plan, shas: repo.shas, storedMessage: storedMessage(repo) };
-        const llmCalls: { index: number; kind: string }[] = [];
-        const cased = scriptHistoryCase(plan, repo.shas, llmCalls);
-        const fake = createFakeGithub(
-          { pulls: cased.dataset.pulls, comments: {}, issues: cased.dataset.issues },
+        const llmCalls: { index: number; kind: LlmScriptKind }[] = [];
+        const prompts: string[] = [];
+        const cased = scriptHistoryCase(plan, repo.shas, llmCalls, prompts);
+        const fake = createFakeHost(
+          { pulls: cased.dataset.pulls, comments: cased.dataset.comments, issues: cased.dataset.issues },
           { pulls: cased.pullScripts },
+          { project: "octo/prop", dropUnsafeComments: true },
         );
         const home = makeHome();
         return askHistory(
           repo.dir,
           plan.askFile,
           { lines: plan.lines, symbol: plan.symbol, ...CAPS },
-          { github: fake.client, llm: cased.llm, hadesHome: home, now: () => FIXED_NOW },
+          { host: fake.host, llm: cased.llm, hadesHome: home, now: () => FIXED_NOW },
         ).then((answer) => {
           // Property 1: every cited SHA exists as a commit.
           const checkExists = (sha: string): void => {
@@ -182,6 +219,16 @@ describe("history properties", () => {
               sourceText = cased.dataset.pulls[echo.sha]?.find((p) => p.number === Number(ref))?.body;
             } else if (kind === "issue-body") {
               sourceText = cased.dataset.issues[Number(ref)]?.body;
+            } else if (kind === "review-comment") {
+              // The comment must exist in the dataset and must not be one the adapter drops
+              // (Secret-file path, empty or blank body).
+              const comment = Object.values(cased.dataset.comments)
+                .flat()
+                .find((c) => c.id === Number(ref));
+              expect(comment).toBeDefined();
+              expect(isDroppedReviewComment(comment!)).toBe(false);
+              sourceText = comment!.body;
+              reviewQuotes += 1;
             } else {
               expect.unreachable(`unexpected source kind ${kind}`);
             }
@@ -189,6 +236,14 @@ describe("history properties", () => {
             expect(sourceText!.includes(echo.text)).toBe(true);
           }
 
+          // Property 2b: no prompt ever holds text of a dropped review comment.
+          const dropped = Object.values(cased.dataset.comments).flat().filter(isDroppedReviewComment);
+          for (const comment of dropped) {
+            expect(prompts.some((p) => p.includes(`review-${comment.id}"`))).toBe(false);
+            if (comment.body.trim() !== "") {
+              expect(prompts.some((p) => p.includes(comment.body))).toBe(false);
+            }
+          }
           // Property 3: inferred echoes are marked; failed scripts map exactly.
           for (const echo of answer.echoes) {
             const index = repo.shas.indexOf(echo.sha);
@@ -217,8 +272,10 @@ describe("history properties", () => {
           }
         });
       }),
-      GIT_RUNS,
+      // The fixed plan makes sure review-comment quotes are really checked.
+      { ...GIT_RUNS, examples: [[reviewQuotePlan]] },
     );
+    expect(reviewQuotes).toBeGreaterThan(0);
   }, PROPERTY_TIMEOUT);
 
   it("warm cache equals fresh, retrying only failed and incomplete commits", async () => {
@@ -227,45 +284,54 @@ describe("history properties", () => {
         const repo = makeRepo(plan.commits);
         git(repo.dir, "remote", "add", "origin", "https://github.com/octo/prop.git");
         const askOpts = { lines: plan.lines, symbol: plan.symbol, ...CAPS };
-        const run = (client: HistoryDeps["github"], llm: HistoryDeps["llm"], home: string) =>
+        const run = (client: HistoryDeps["host"], llm: HistoryDeps["llm"], home: string) =>
           askHistory(repo.dir, plan.askFile, askOpts, {
-            github: client,
+            host: client,
             llm,
             hadesHome: home,
             now: () => FIXED_NOW,
           });
 
-        const llmCallsA: { index: number; kind: string }[] = [];
+        const llmCallsA: { index: number; kind: LlmScriptKind }[] = [];
         const casedA = scriptHistoryCase(plan, repo.shas, llmCallsA);
-        const fakeA = createFakeGithub(
-          { pulls: casedA.dataset.pulls, comments: {}, issues: casedA.dataset.issues },
+        const fakeA = createFakeHost(
+          { pulls: casedA.dataset.pulls, comments: casedA.dataset.comments, issues: casedA.dataset.issues },
           { pulls: casedA.pullScripts },
+          { project: "octo/prop", dropUnsafeComments: true },
         );
         const homeA = makeHome();
-        return run(fakeA.client, casedA.llm, homeA).then((answerA) => {
-          const llmCallsB: { index: number; kind: string }[] = [];
+        return run(fakeA.host, casedA.llm, homeA).then((answerA) => {
+          const llmCallsB: { index: number; kind: LlmScriptKind }[] = [];
           const casedB = scriptHistoryCase(plan, repo.shas, llmCallsB);
-          const fakeB = createFakeGithub(
-            { pulls: casedB.dataset.pulls, comments: {}, issues: casedB.dataset.issues },
+          const fakeB = createFakeHost(
+            { pulls: casedB.dataset.pulls, comments: casedB.dataset.comments, issues: casedB.dataset.issues },
             { pulls: casedB.pullScripts },
+            { project: "octo/prop", dropUnsafeComments: true },
           );
-          return run(fakeB.client, casedB.llm, homeA).then((answerB) => {
-            const llmCallsC: { index: number; kind: string }[] = [];
+          return run(fakeB.host, casedB.llm, homeA).then((answerB) => {
+            const llmCallsC: { index: number; kind: LlmScriptKind }[] = [];
             const casedC = scriptHistoryCase(plan, repo.shas, llmCallsC);
-            const fakeC = createFakeGithub(
-              { pulls: casedC.dataset.pulls, comments: {}, issues: casedC.dataset.issues },
+            const fakeC = createFakeHost(
+              { pulls: casedC.dataset.pulls, comments: casedC.dataset.comments, issues: casedC.dataset.issues },
               { pulls: casedC.pullScripts },
+              { project: "octo/prop", dropUnsafeComments: true },
             );
             const homeC = makeHome();
-            return run(fakeC.client, casedC.llm, homeC).then((answerC) => {
+            return run(fakeC.host, casedC.llm, homeC).then((answerC) => {
               // Property 4a: same content from cold, warm and fresh caches.
-              // `github.requests` is a diagnostic counter, not content: B makes
+              // `host.requests` is a diagnostic counter, not content: B makes
               // fewer network calls by design, so it is normalised away.
               expect(comparable(answerB)).toEqual(comparable(answerA));
               expect(comparable(answerC)).toEqual(comparable(answerA));
               const requests = (answer: HistoryAnswer): number =>
-                answer.github.mode === "github" ? answer.github.requests : 0;
+                answer.host.mode === "github" ? answer.host.requests : 0;
               expect(requests(answerC)).toBe(requests(answerA));
+              // `host.requests` counts every request, the review-comment pass included, and
+              // the cap is large enough that nothing is cut short.
+              expect(requests(answerA)).toBe(
+                fakeA.calls.pulls.length + fakeA.calls.issues.length + fakeA.calls.comments.length,
+              );
+              expect(requests(answerA)).toBeLessThan(CAPS.maxHostRequests);
 
               // Property 4b: B retries exactly the failed and incomplete commits.
               const llmFailed = new Set(
@@ -279,10 +345,13 @@ describe("history properties", () => {
               );
               expect(new Set(llmCallsB.map((c) => c.index))).toEqual(llmFailed);
               const githubB = new Set(
-                fakeB.calls.pulls.map((c) => repo.shas.indexOf(c.sha)),
+                fakeB.calls.pulls.map((sha) => repo.shas.indexOf(sha)),
               );
               expect(githubB).toEqual(githubIncomplete);
               expect(fakeB.calls.issues).toEqual([]);
+              // Review comments of every PR were cached by A, and a commit whose pulls failed
+              // has no PR, so B asks for none.
+              expect(fakeB.calls.comments).toEqual([]);
               expect(requests(answerB)).toBe(plan.pullErrors.length);
             });
           });

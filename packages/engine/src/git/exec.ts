@@ -1,5 +1,6 @@
 import { execFile, type ChildProcess } from "node:child_process";
 import { GitError, HadesAbortError } from "../errors.js";
+import { gitBinary } from "./binary.js";
 
 export interface GitResult {
   stdout: string;
@@ -38,7 +39,8 @@ export function gitEnvironment(
     if (
       REPOSITORY_ENV_OVERRIDES.has(matchedName) ||
       matchedName === "HADES_LLM_API_KEY" ||
-      matchedName === "GITHUB_TOKEN"
+      matchedName === "GITHUB_TOKEN" ||
+      matchedName === "HADES_GITHUB_ENTERPRISE_TOKEN"
     ) {
       delete env[name];
     }
@@ -85,9 +87,16 @@ function rejectAfterExit(child: ChildProcess, reject: () => void): void {
 export function runGit(cwd: string, args: string[], opts: RunGitOptions = {}): Promise<GitResult> {
   gitCalls += 1;
   if (opts.signal?.aborted) return Promise.reject(new HadesAbortError());
+  let binary: string;
+  try {
+    // Throws HadesConfigError for an invalid HADES_GIT_PATH, before anything runs.
+    binary = gitBinary();
+  } catch (error) {
+    return Promise.reject(error);
+  }
   return new Promise((resolve, reject) => {
     const child = execFile(
-      "git",
+      binary,
       args,
       {
         cwd,

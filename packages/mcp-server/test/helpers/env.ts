@@ -1,6 +1,14 @@
 import { afterEach, beforeEach } from "vitest";
 
-const NAMES = ["HADES_LLM_BASE_URL", "HADES_LLM_API_KEY", "HADES_LLM_MODEL", "GITHUB_TOKEN"] as const;
+const NAMES = [
+  "HADES_LLM_BASE_URL",
+  "HADES_LLM_API_KEY",
+  "HADES_LLM_MODEL",
+  "GITHUB_TOKEN",
+  "HADES_GITHUB_ENTERPRISE_TOKEN",
+  "HADES_GITHUB_API_URL",
+  "HADES_GIT_PATH",
+] as const;
 
 /** Remove LLM/GitHub secrets for every test and restore them afterwards. */
 export function setupCleanEnv(): void {

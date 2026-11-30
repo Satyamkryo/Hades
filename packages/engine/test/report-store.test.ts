@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveOptions } from "../src/config.js";
+import { reportsDir } from "../src/home/layout.js";
 import { saveReport } from "../src/report/store.js";
 import type { UnderworldReport } from "../src/report/types.js";
 import { git, makeRepo } from "./helpers/repo.js";
@@ -51,7 +52,7 @@ describe("report store", () => {
     try {
       const report = fakeReport(repo.dir);
       const file = await saveReport(report, { hadesHome: home });
-      expect(path.dirname(file)).toBe(path.join(home, "reports"));
+      expect(path.dirname(file)).toBe(reportsDir(home, repo.dir));
       expect(path.basename(file)).toMatch(/\.json$/);
       expect(path.basename(file)).toContain("bbbbbbb");
       const parsed = JSON.parse(readFileSync(file, "utf8")) as UnderworldReport;

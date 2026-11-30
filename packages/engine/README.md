@@ -1,6 +1,6 @@
 # @hades/engine
 
-The Hades engine. It holds the logic only: no UI, no MCP, no GitHub. Other packages call it.
+The Hades engine. It holds the logic only: no UI, no MCP, no git host SDK. Other packages call it.
 
 ## Trust warning
 
@@ -42,7 +42,8 @@ Lost reasons:
   changed the same lines).
 - `timeout`: the test run exceeded `timeoutMs`.
 - `dependency setup failed`: linking or installing dependencies in the worktree failed.
-- `no source files to revert`: the fix only changed test or non-code files.
+- `no source files to revert`: the fix only changed test or non-code files (only seen for
+  host-chosen `shas`; otherwise such commits are skipped, see Options).
 - `fix changes dependencies`: the fix changed a lockfile or the dependency fields of
   `package.json`, so the old dependencies cannot be linked in. Set `installCommand` to
   summon these.
@@ -107,6 +108,20 @@ Signature: `resurrect(repoPath, options?, deps?)`.
 | `alwaysInstall` | `false` | Run `installCommand` even when `node_modules` could be linked. Requires `installCommand`. |
 | `excerptChars` | `4000` | Most characters of test output kept per entry. |
 | `rerunOnFail` | `0` | Accepted (0 to 3) but reruns are not built yet, so it has no effect. |
+| `suggestTests` | `false` | Ask the LLM for a Suggested test for each Escaped soul (needs `deps.llm` or the `HADES_LLM_*` variables). Without an LLM the report gets one warning saying the host can write the test from the Test context. |
+| `maxTestSuggestions` | `5` | Most Suggested tests asked for (1 to 50). At most 4 calls run at a time, each with a 60 second limit. |
+
+Every Escaped soul in the report carries `testContext`: the SHA, the commit message, the
+reverted files, the fix diff of those files (secret-file hunks omitted, at most
+`excerptChars`), the test command, and up to 5 related test files. It never holds test
+output. With `suggestTests`, an entry may also carry `suggestedTest` (`path`, `code`,
+`explanation`, `added: false`, `verification: "not-run"`). Suggested tests are shown, never
+added to the repo, and not run: they live only in the report, and a failed or invalid answer
+changes no label.
+
+Commits that only changed test or non-code files are skipped before any LLM call and before
+`limit`; the report has one warning and `totals.skippedNothingToRevert`. Host-chosen `shas`
+are still summoned and end as `lost` (`no source files to revert`).
 
 Without `installCommand`, the engine links the repo's existing `node_modules` into each
 worktree. Run `npm install` in the repo first.
@@ -142,43 +157,54 @@ Signature: `askHistory(repo, file, options?, deps?)`.
 - `repo` must be an absolute path to the top level of a git repo. `file` is a
   repo-relative path (deleted files have history too). Invalid input throws
   `HadesConfigError` before any git call.
-- Everything is read-only: git and GitHub are only read, and nothing is
-  written to the repo, `.kiro/` or GitHub. The only file written is the cache
-  at `~/.hades/<repo-id>.db` (override with `deps.hadesHome`, never inside
-  the repo).
-- GitHub context (linked PRs and issues) is optional: it runs only when the
-  repo's `origin` is on `github.com`, uses GET requests only, and stays
-  within `maxGithubRequests` per question (0 turns it off). Pass your own
-  client as `deps.github`, or `null` to turn it off. Without a token the
-  client works unauthenticated.
-- Echoes come from the commit message, PR and issue bodies, or from an LLM
-  when one is configured (`deps.llm`, or the `HADES_LLM_*` variables from
-  the LLM section above). `deps.llm: null` turns the LLM off; fewer than
-  `maxLlmChecks` commits get an LLM slot, the rest use the rule order.
-- Secrets come only from the environment: `GITHUB_TOKEN` for GitHub, the
-  `HADES_LLM_*` variables for the LLM. Both are stripped from git child
-  processes and redacted from every warning.
-- `deps` also takes `llmModel`, `now` (clock, used by tests) and `env`
+- Everything is read-only: git and the git host are only read (GET requests), and nothing
+  is written to the repo, `.kiro/` or the host. Hades keeps its files for a repo in one
+  folder, `~/.hades/<repo-id>/`: `cache.db` (the history cache), `reports/` (saved Summoning
+  reports) and `history/` (history-check files). Override the home with `deps.hadesHome`;
+  it is never inside the repo. Reports saved by older versions in `~/.hades/reports/` are
+  moved into the repo's folder the first time reports are read for that repo (a hard link,
+  then removing the old name); a file is removed only when the same bytes are at the new
+  place, nothing is overwritten, and a failure leaves the file where it was. The legacy
+  folder is still read for files that could not be moved. Old `~/.hades/<repo-id>.db`
+  files are never opened or deleted.
+- Host context (linked PRs, issues and review comments) is optional. The host comes from
+  the repo's `origin`: `github.com`, or the GitHub Enterprise Server named by
+  `HADES_GITHUB_API_URL`. An unknown host or no remote means git only, never an error. Each
+  question makes at most `maxHostRequests` host requests: 30 without the host's own token,
+  100 with it (0 turns host reads off). Pass your own `GitHost` as `deps.host`, or `null`
+  to turn it off. Without a token the client works unauthenticated.
+- Echoes come from the commit message, PR and issue bodies, review comments, or from an
+  LLM when one is configured (`deps.llm`, or the `HADES_LLM_*` variables from the LLM
+  section above). `deps.llm: null` turns the LLM off; fewer than `maxLlmChecks` commits
+  get an LLM slot, the rest use the rule order.
+- Secrets come only from the environment, one token per host: `GITHUB_TOKEN` is sent only
+  to `api.github.com`, `HADES_GITHUB_ENTERPRISE_TOKEN` only to the Enterprise API address
+  (`HADES_GITHUB_API_URL`: `https`, ending in `/api/v3`), and the `HADES_LLM_*` variables
+  go to the LLM. They are stripped from git child processes and redacted from every
+  warning. `HADES_GIT_PATH` (absolute path to `git`) selects the git program; it is not a
+  secret.- `deps` also takes `llmModel`, `now` (clock, used by tests) and `env`
   (environment, used by tests), as `resurrect()` does.
 
 Options: `lines` (a `[start, end]` tuple), `symbol` (function name),
-`maxCommits` (50), `excerptChars` (4000), `maxGithubRequests` (30),
-`githubTimeoutMs` (10000), `githubTtlMs` (86400000), `maxLlmChecks` (5).
+`maxCommits` (50), `excerptChars` (4000), `maxHostRequests` (30 without the host's own
+token, 100 with it), `hostTimeoutMs` (10000), `hostTtlMs` (86400000), `maxLlmChecks` (5).
 
 ## Run from the command line
 
 From the repo root:
 
 ```
-npm run summon -- <absolute repo path> [--limit N] [--test-command "<cmd>"] [--timeout <seconds>]
+npm run summon -- <absolute repo path> [--limit N] [--test-command "<cmd>"] [--timeout <seconds>] [--suggest-tests]
 ```
 
 - `--limit N`: positive integer, maps to `limit`.
 - `--test-command "<cmd>"`: non-empty, maps to `testCommand`.
 - `--timeout <seconds>`: positive whole number of seconds, maps to `timeoutMs`.
+- `--suggest-tests`: maps to `suggestTests`. The summary then prints the Test context and
+  each Suggested test, marked "not added to the repo".
 
 The script prints a summary, then writes the full JSON report to
-`~/.hades/reports/<repo name>-<short sha>-<timestamp>.json` and prints that path. It
+`~/.hades/<repo-id>/reports/<repo name>-<short sha>-<timestamp>.json` and prints that path. It
 refuses to write a report inside the target repo.
 
 Exit codes:

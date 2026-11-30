@@ -7,9 +7,10 @@ export interface AskHistoryOptions {
   symbol?: string;
   maxCommits?: number;
   excerptChars?: number;
-  maxGithubRequests?: number;
-  githubTimeoutMs?: number;
-  githubTtlMs?: number;
+  /** Default: 100 with the repo host's own token, else 30 (filled in by `askHistory`). 0 turns host reads off. */
+  maxHostRequests?: number;
+  hostTimeoutMs?: number;
+  hostTtlMs?: number;
   maxLlmChecks?: number;
 }
 
@@ -18,14 +19,15 @@ export interface ResolvedAskOptions {
   symbol?: string;
   maxCommits: number;
   excerptChars: number;
-  maxGithubRequests: number;
-  githubTimeoutMs: number;
-  githubTtlMs: number;
+  /** Undefined when not given: `askHistory` picks 30 or 100 once the repo's host is known. */
+  maxHostRequests?: number;
+  hostTimeoutMs: number;
+  hostTtlMs: number;
   maxLlmChecks: number;
 }
 
 const positiveInt = z.number().int().positive();
-/** 0 turns the feature off (GitHub context, LLM echoes). */
+/** 0 turns the feature off (host context, LLM echoes). */
 const nonNegativeInt = z.number().int().min(0);
 
 const askOptionsSchema = z
@@ -46,9 +48,9 @@ const askOptionsSchema = z
       .optional(),
     maxCommits: positiveInt.default(50),
     excerptChars: positiveInt.default(4000),
-    maxGithubRequests: nonNegativeInt.default(30),
-    githubTimeoutMs: positiveInt.default(10_000),
-    githubTtlMs: positiveInt.default(86_400_000),
+    maxHostRequests: nonNegativeInt.optional(),
+    hostTimeoutMs: positiveInt.default(10_000),
+    hostTtlMs: positiveInt.default(86_400_000),
     maxLlmChecks: nonNegativeInt.default(5),
   })
   .strict();

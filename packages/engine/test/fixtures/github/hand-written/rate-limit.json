@@ -1,0 +1,23 @@
+{
+  "project": "octo/lib",
+  "description": "Primary rate limit: 403 with x-ratelimit-remaining 0",
+  "call": "issue",
+  "arg": 1,
+  "exchanges": [
+    {
+      "path": "/repos/octo/lib/issues/1",
+      "status": 403,
+      "headers": {
+        "x-ratelimit-limit": "60",
+        "x-ratelimit-remaining": "0",
+        "x-ratelimit-used": "60",
+        "x-ratelimit-resource": "core",
+        "x-ratelimit-reset": "2000000000",
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "message": "API rate limit exceeded for this IP address."
+      }
+    }
+  ]
+}

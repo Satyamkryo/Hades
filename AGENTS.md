@@ -203,7 +203,7 @@ Kiro CLI · Kiro IDE (MCP host)      Cerberus (PR reviewer)      Desktop app
   timeout, kill the process tree → parse JSON/SARIF → return typed results. One runner per
   tool, one file each.
 
-MCP tools (built): `summon(repo)`, `resurrect(repo, limit?, shas?)`, `resurrection_report(repo)`,
+MCP tools (built): `summon(repo)`, `resurrect(repo, limit?, shas?, suggestTests?)`, `resurrection_report(repo)`,
 `ask_history(repo, file, lines?, symbol?)`, `rank_haunted(repo)`, `hades_guide(name)`.
 In this build, not built yet: `review(scope, target?)`, `review_pr(ref)`, `ward(scope, target?)`,
 `phantom(url, flow?, testId?)`, `remember(repo)`.

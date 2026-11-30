@@ -2,10 +2,17 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 
 export const USAGE =
-  'Usage: summon <absolute repo path> [--limit N] [--test-command "<cmd>"] [--timeout <seconds>]';
+  'Usage: summon <absolute repo path> [--limit N] [--test-command "<cmd>"] [--timeout <seconds>] [--suggest-tests]';
 
 export type SummonArgs =
-  | { ok: true; repo: string; limit?: number; testCommand?: string; timeoutMs?: number }
+  | {
+      ok: true;
+      repo: string;
+      limit?: number;
+      testCommand?: string;
+      timeoutMs?: number;
+      suggestTests?: true;
+    }
   | { ok: false; error: string };
 
 /** Pure argument parser: no I/O, never throws. Options that were not given stay absent. */
@@ -19,6 +26,7 @@ export function parseSummonArgs(argv: readonly string[]): SummonArgs {
         limit: { type: "string" },
         "test-command": { type: "string" },
         timeout: { type: "string" },
+        "suggest-tests": { type: "boolean" },
       },
     });
   } catch (err) {
@@ -29,10 +37,11 @@ export function parseSummonArgs(argv: readonly string[]): SummonArgs {
   if (positionals.length !== 1 || repo === undefined || !path.isAbsolute(repo)) {
     return { ok: false, error: "expected exactly one absolute repo path" };
   }
-  const out: { ok: true; repo: string; limit?: number; testCommand?: string; timeoutMs?: number } = {
+  const out: Extract<SummonArgs, { ok: true }> = {
     ok: true,
     repo,
   };
+  if (values["suggest-tests"] === true) out.suggestTests = true;
   if (values.limit !== undefined) {
     const limit = Number(values.limit);
     if (!Number.isInteger(limit) || limit < 1) {

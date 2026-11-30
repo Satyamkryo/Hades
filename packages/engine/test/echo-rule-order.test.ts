@@ -1,8 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { NO_RECORD_TEXT } from "../src/ask/types.js";
-import { ruleOrderEcho, TRIVIAL_MESSAGES } from "../src/echo/rule-order.js";
-import type { Source } from "../src/echo/sources.js";
+import { ruleOrderEcho, trimListMarker, TRIVIAL_MESSAGES } from "../src/echo/rule-order.js";
+import type { Source, SourceKind } from "../src/echo/sources.js";
 
 const SHA = "a".repeat(40);
 
@@ -72,7 +72,7 @@ describe("ruleOrderEcho", () => {
         fc.array(
           fc.record({
             id: fc.string({ minLength: 1, maxLength: 20 }),
-            kind: fc.constantFrom("commit-message", "pr-body", "issue-body", "review-comment"),
+            kind: fc.constantFrom<SourceKind>("commit-message", "pr-body", "issue-body", "review-comment"),
             text: fc.string({ maxLength: 600 }),
           }),
           { minLength: 1, maxLength: 4 },
@@ -95,5 +95,33 @@ describe("ruleOrderEcho", () => {
       ),
       { numRuns: 100 },
     );
+  });
+});
+
+describe("list markers in PR and issue bodies", () => {
+  it("trims one leading marker from a PR body quote, and the quote stays in the body", () => {
+    const body = "* test: add test case for tz with locale\n* fix: set utc";
+    const echo = ruleOrderEcho(SHA, [source("pr", body, "pr-body")], { issueNumbers: [] });
+    expect(echo.text).toBe("test: add test case for tz with locale\n* fix: set utc");
+    expect(body.includes(echo.text)).toBe(true);
+    const issue = ruleOrderEcho(SHA, [source("issue-4", "- crashes on start", "issue-body")], { issueNumbers: [4] });
+    expect(issue.text).toBe("crashes on start");
+  });
+
+  it("leaves commit messages and review comments as written", () => {
+    for (const kind of ["commit-message", "review-comment"] as const) {
+      const echo = ruleOrderEcho(SHA, [source("x", "* keep the bullet here", kind)], { issueNumbers: [] });
+      expect(echo.text).toBe("* keep the bullet here");
+    }
+  });
+
+  it("does not touch bold text, plain text or a marker with nothing after it", () => {
+    expect(trimListMarker("**bold** claim", "**bold** claim")).toBe("**bold** claim");
+    expect(trimListMarker("-1 is returned", "-1 is returned")).toBe("-1 is returned");
+    expect(trimListMarker("* ", "* ")).toBe("* ");
+  });
+
+  it("keeps the quote unchanged when the trimmed text is not part of the source", () => {
+    expect(trimListMarker("* a", "something else")).toBe("* a");
   });
 });

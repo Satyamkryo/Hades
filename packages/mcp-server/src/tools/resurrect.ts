@@ -8,11 +8,13 @@ import { RunSlot } from "../run-slot.js";
 import { secrets } from "../env.js";
 import { UNTRUSTED_LABEL, quote } from "../summary/untrusted.js";
 import { defineTool, type ServerDeps } from "../tool-kit.js";
+import { SUGGESTED_TESTS_NOTE, suggestedTestSchema, testContextSchema } from "./entry-schema.js";
 
 const inputSchema = z.strictObject({
   repo: z.string().min(1),
   limit: z.number().int().positive().optional(),
   shas: z.array(z.string().regex(/^[0-9a-fA-F]{7,40}$/)).min(1).max(50).optional(),
+  suggestTests: z.boolean().optional(),
 });
 
 const shapedEntrySchema = z.object({
@@ -29,6 +31,8 @@ const shapedEntrySchema = z.object({
   runs: z.number().optional(),
   truncated: z.boolean().optional(),
   excerptOmitted: z.boolean().optional(),
+  testContext: testContextSchema.optional(),
+  suggestedTest: suggestedTestSchema.optional(),
 });
 
 const unguardedSchema = z.object({
@@ -46,6 +50,7 @@ const totalsSchema = z.object({
   rejectedByLlm: z.number(),
   llmErrors: z.number(),
   unchecked: z.number(),
+  skippedNothingToRevert: z.number().optional(),
   staleCleaned: z.number(),
   processed: z.number(),
   escaped: z.number(),
@@ -90,7 +95,7 @@ export function registerResurrect(server: McpServer, deps: ServerDeps, slot: Run
     {
       name: "resurrect",
       description:
-        "Run a Summoning: undo past bug fixes one at a time in a temporary git worktree and run the repo's own test command to see which the tests miss. Runs repo scripts and may take minutes; never changes your working tree. Saves the report under ~/.hades/reports.",
+        "Run a Summoning: undo past bug fixes one at a time in a temporary git worktree and run the repo's own test command to see which the tests miss. Runs repo scripts and may take minutes; never changes your working tree. Saves the report under ~/.hades/<repo-id>/reports. Escaped souls come with Test context; with suggestTests an LLM (HADES_LLM_* or injected) also suggests a test for each. Suggested tests are shown in the result and never added to your repo.",
       input: inputSchema,
       output: outputSchema,
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
@@ -112,6 +117,7 @@ export function registerResurrect(server: McpServer, deps: ServerDeps, slot: Run
             {
               limit: args.limit ?? (args.shas !== undefined ? undefined : 5),
               ...(args.shas !== undefined ? { shas: args.shas } : {}),
+              ...(args.suggestTests === true ? { suggestTests: true } : {}),
             },
             {
               signal: handle.signal,
@@ -182,7 +188,8 @@ export function registerResurrect(server: McpServer, deps: ServerDeps, slot: Run
               lines.push(UNTRUSTED_LABEL);
             }
             for (const entry of escaped.slice(0, 10)) {
-              lines.push(`  Escaped soul ${shortSha(entry.sha)} ${quote(entry.message)}`);
+              const suggested = entry.suggestedTest !== undefined ? ` · suggested test: ${entry.suggestedTest.path}` : "";
+              lines.push(`  Escaped soul ${shortSha(entry.sha)} ${quote(entry.message)}${suggested}`);
             }
             for (const entry of lost.slice(0, 5)) {
               lines.push(
@@ -201,10 +208,14 @@ export function registerResurrect(server: McpServer, deps: ServerDeps, slot: Run
           for (const warning of warnings) {
             lines.push(`Warning: ${warning}`);
           }
+          // The reminder that tests are only shown stays in the summary however long it gets.
+          const showsTests = args.suggestTests === true || shaped.entries.some((e) => e.suggestedTest !== undefined);
+          const fixed = showsTests ? [SUGGESTED_TESTS_NOTE] : [];
+          const room = 15 - fixed.length;
           const summary =
-            lines.length > 15
-              ? [...lines.slice(0, 14), `…and ${lines.length - 14} more (see structured result)`].join("\n")
-              : lines.join("\n");
+            lines.length > room
+              ? [...lines.slice(0, room - 1), `…and ${lines.length - (room - 1)} more (see structured result)`, ...fixed].join("\n")
+              : [...lines, ...fixed].join("\n");
           return { data, summary };
         } catch (error) {
           if (

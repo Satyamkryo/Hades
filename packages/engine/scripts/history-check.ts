@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   askHistory,
@@ -9,52 +9,60 @@ import {
   makeTestFileMatcher,
   rankHaunted,
   type Echo,
-  type GhIssue,
-  type GhPull,
-  type GithubClient,
+  type GitHost,
+  type HostIssue,
+  type HostPull,
   type HistoryAnswer,
 } from "../src/index.js";
-import { createGithubClient } from "../src/github/client.js";
+import { readHostSettings } from "../src/hosts/config.js";
+import { createHost } from "../src/hosts/create.js";
+import { readRemoteTarget } from "../src/hosts/remote.js";
+import { gitBinary } from "../src/git/binary.js";
 import { gitCallCount } from "../src/git/exec.js";
-import type { GithubTarget } from "../src/github/remote.js";
 import { parseHistoryCheckArgs, USAGE } from "./history-check-args.js";
+import { defaultHadesHome } from "../src/home/layout.js";
 import { historyPath } from "./history-path.js";
 
 export { parseHistoryCheckArgs };
 export { historyPath };
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" } });
+  return execFileSync(gitBinary(), args, { cwd, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" } });
 }
 
 function short(text: string, n: number): string {
   return text.length <= n ? text : `${text.slice(0, n)}...`;
 }
 
-interface RecordedGithub {
-  pulls: Map<string, GhPull[]>;
-  issues: Map<number, GhIssue>;
-  client: GithubClient;
+interface RecordedHost {
+  pulls: Map<string, HostPull[]>;
+  issues: Map<number, HostIssue>;
+  host: GitHost;
 }
-
-function recordingGithub(real: GithubClient): RecordedGithub {
-  const pulls = new Map<string, GhPull[]>();
-  const issues = new Map<number, GhIssue>();
+function recordingHost(real: GitHost): RecordedHost {
+  const pulls = new Map<string, HostPull[]>();
+  const issues = new Map<number, HostIssue>();
   return {
     pulls,
     issues,
-    client: {
-      commitPulls: async (t: GithubTarget, sha: string) => {
-        const r = await real.commitPulls(t, sha);
+    host: {
+      kind: real.kind,
+      name: real.name,
+      host: real.host,
+      project: real.project,
+      commitPulls: async (sha: string) => {
+        const r = await real.commitPulls(sha);
         if (r.ok) pulls.set(sha, r.data);
         return r;
       },
-      reviewComments: (t: GithubTarget, pr: number) => real.reviewComments(t, pr),
-      issue: async (t: GithubTarget, n: number) => {
-        const r = await real.issue(t, n);
+      reviewComments: (pr: number) => real.reviewComments(pr),
+      issue: async (n: number) => {
+        const r = await real.issue(n);
         if (r.ok) issues.set(n, r.data);
         return r;
       },
+      commitUrl: (sha: string) => real.commitUrl(sha),
+      pullUrl: (n: number) => real.pullUrl(n),
     },
   };
 }
@@ -132,7 +140,7 @@ async function main(): Promise<number> {
       const before = gitCallCount();
       const start = Date.now();
       const answer = await askHistory(args.repo, args.file, askOpts, {
-        github: null,
+        host: null,
         llm: null,
         hadesHome: home,
       });
@@ -145,7 +153,7 @@ async function main(): Promise<number> {
       const before = gitCallCount();
       const start = Date.now();
       const answer = await askHistory(args.repo, args.file, askOpts, {
-        github: null,
+        host: null,
         hadesHome: home,
       });
       runs.push({ name: "llm", answer, gitCalls: gitCallCount() - before, ms: Date.now() - start });
@@ -153,22 +161,27 @@ async function main(): Promise<number> {
       console.log("run llm: skipped (--no-llm)");
     }
 
-    // Run 3: real GitHub client (unauthenticated without a token) plus the LLM from env.
-    let recorded: RecordedGithub | undefined;
-    if (!args.noGithub) {
-      recorded = recordingGithub(
-        createGithubClient({ token: process.env["GITHUB_TOKEN"], timeoutMs: 10_000 }),
-      );
+    // Run 3: the repo's real git host (unauthenticated without its token) plus the LLM from env.
+    let recorded: RecordedHost | undefined;
+    const settings = readHostSettings(process.env);
+    const realHost = createHost(await readRemoteTarget(args.repo, settings.known), settings, {
+      timeoutMs: 10_000,
+    });
+    if (!args.noGithub && realHost === undefined) {
+      console.log("run github: skipped (the repo has no remote on a known git host)");
+    }
+    if (!args.noGithub && realHost !== undefined) {
+      recorded = recordingHost(realHost);
       const home = freshHome();
       const before = gitCallCount();
       const start = Date.now();
       const answer = await askHistory(args.repo, args.file, askOpts, {
-        github: recorded.client,
+        host: recorded.host,
         llm: args.noLlm ? null : undefined,
         hadesHome: home,
       });
       runs.push({ name: "github", answer, gitCalls: gitCallCount() - before, ms: Date.now() - start });
-    } else {
+    } else if (args.noGithub) {
       console.log("run github: skipped (--no-github)");
     }
 
@@ -244,12 +257,13 @@ async function main(): Promise<number> {
         note(bad === undefined, `blame SHA ${range.sha.slice(0, 7)} exists`);
       }
       if (run.name === "github") {
-        const mode = answer.github;
-        console.log(`token: ${process.env["GITHUB_TOKEN"] ? "yes" : "no"}`);
+        const mode = answer.host;
+        const ownToken = realHost === undefined ? undefined : settings.tokenFor(realHost.host);
+        console.log(`token: ${ownToken ? "yes" : "no"}`);
         if (mode.mode === "github") {
-          console.log(`github.requests: ${mode.requests} rateLimited: ${mode.rateLimited}`);
+          console.log(`host.requests: ${mode.requests} rateLimited: ${mode.rateLimited}`);
         } else {
-          console.log("github: local-only mode");
+          console.log("host: local-only mode");
         }
         const withPr = answer.echoes.filter((e) => e.prNumber !== undefined).length;
         const prBody = answer.echoes.filter((e) => e.source?.kind === "pr-body").length;
@@ -270,7 +284,7 @@ async function main(): Promise<number> {
     note(headAfter === headBefore, "dayjs HEAD unchanged");
     note(statusAfter === statusBefore, "dayjs status unchanged");
 
-    const file = historyPath(args.repo, headBefore, new Date(), homedir());
+    const file = historyPath(args.repo, headBefore, new Date(), defaultHadesHome());
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(
       file,

@@ -11,10 +11,10 @@ export class NullHistoryCache implements HistoryCache {
     return undefined;
   }
   putRead(): void {}
-  getGithub(): undefined {
+  getHost(): undefined {
     return undefined;
   }
-  putGithub(): void {}
+  putHost(): void {}
   getEcho(): undefined {
     return undefined;
   }

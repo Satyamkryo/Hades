@@ -5,6 +5,7 @@ import { shapeReport } from "../budget.js";
 import { secrets } from "../env.js";
 import { UNTRUSTED_LABEL, quote } from "../summary/untrusted.js";
 import { defineTool, type ServerDeps } from "../tool-kit.js";
+import { SUGGESTED_TESTS_NOTE, suggestedTestSchema, testContextSchema } from "./entry-schema.js";
 
 const inputSchema = z.strictObject({
   repo: z.string().min(1),
@@ -24,6 +25,8 @@ const shapedEntrySchema = z.object({
   runs: z.number().optional(),
   truncated: z.boolean().optional(),
   excerptOmitted: z.boolean().optional(),
+  testContext: testContextSchema.optional(),
+  suggestedTest: suggestedTestSchema.optional(),
 });
 
 const unguardedSchema = z.object({
@@ -54,6 +57,7 @@ const outputSchema = z.object({
       rejectedByLlm: z.number(),
       llmErrors: z.number(),
       unchecked: z.number(),
+      skippedNothingToRevert: z.number().optional(),
       staleCleaned: z.number(),
       processed: z.number(),
       escaped: z.number(),
@@ -81,7 +85,7 @@ export function registerResurrectionReport(server: McpServer, deps: ServerDeps):
   defineTool(server, {
     name: "resurrection_report",
     description:
-      "Show the latest saved Summoning report for a repo. Runs nothing.",
+      "Show the latest saved Summoning report for a repo, with the Test context and Suggested tests of its Escaped souls. Runs nothing. May tidy Hades's own storage under ~/.hades (moving legacy reports into this repo's folder); never changes the repo.",
     input: inputSchema,
     output: outputSchema,
     annotations: { readOnlyHint: true, openWorldHint: false },
@@ -138,7 +142,8 @@ export function registerResurrectionReport(server: McpServer, deps: ServerDeps):
         }
         const shown = escaped.slice(0, 10);
         for (const entry of shown) {
-          lines.push(`  Escaped soul ${shortSha(entry.sha)} ${quote(entry.message)}`);
+          const suggested = entry.suggestedTest !== undefined ? ` · suggested test: ${entry.suggestedTest.path}` : "";
+          lines.push(`  Escaped soul ${shortSha(entry.sha)} ${quote(entry.message)}${suggested}`);
         }
         if (escaped.length > shown.length) {
           lines.push(`…and ${escaped.length - shown.length} more (see structured result)`);
@@ -148,10 +153,12 @@ export function registerResurrectionReport(server: McpServer, deps: ServerDeps):
       for (const warning of data.warnings) {
         lines.push(`Warning: ${warning}`);
       }
+      const fixed = shaped.entries.some((e) => e.suggestedTest !== undefined) ? [SUGGESTED_TESTS_NOTE] : [];
+      const room = 15 - fixed.length;
       const summary =
-        lines.length > 15
-          ? [...lines.slice(0, 14), `…and ${lines.length - 14} more (see structured result)`].join("\n")
-          : lines.join("\n");
+        lines.length > room
+          ? [...lines.slice(0, room - 1), `…and ${lines.length - (room - 1)} more (see structured result)`, ...fixed].join("\n")
+          : [...lines, ...fixed].join("\n");
       return { data, summary };
     },
   }, deps);

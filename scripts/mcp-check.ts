@@ -42,7 +42,7 @@ function killTree(pid: number): void {
 // Environment without HADES_LLM_* and without tokens, so the rules path is used.
 const env: Record<string, string> = {};
 for (const [k, v] of Object.entries(process.env)) {
-  if (v === undefined || k.startsWith("HADES_LLM_") || k === "GITHUB_TOKEN" || k === "GITLAB_TOKEN") continue;
+  if (v === undefined || k.startsWith("HADES_LLM_") || k === "GITHUB_TOKEN" || k === "HADES_GITHUB_ENTERPRISE_TOKEN" || k === "GITLAB_TOKEN") continue;
   env[k] = v;
 }
 
@@ -50,7 +50,12 @@ type Result = { isError?: boolean; content?: Array<{ type: string; text?: string
 let failures = 0;
 const rows: string[] = [];
 
-// expected: "ok" = a normal result (isError unset); "cancelled" = the request must throw because we aborted it.\n// expectStatus: when set, structuredContent.status must equal it (e.g. dayjs baseline-failed is a normal result).\ntype Expect = { outcome?: "ok" | "cancelled"; status?: string };\n\nasync function call(client: Client, label: string, name: string, args: Record<string, unknown>, signal?: AbortSignal, expect: Expect = {}): Promise<Result | undefined> {\n  const outcome = expect.outcome ?? "ok";
+// expected: "ok" = a normal result (isError unset); "cancelled" = the request must throw because we aborted it.
+// expectStatus: when set, structuredContent.status must equal it (e.g. dayjs baseline-failed is a normal result).
+type Expect = { outcome?: "ok" | "cancelled"; status?: string };
+
+async function call(client: Client, label: string, name: string, args: Record<string, unknown>, signal?: AbortSignal, expect: Expect = {}): Promise<Result | undefined> {
+  const outcome = expect.outcome ?? "ok";
   const t0 = Date.now();
   let result: Result | undefined;
   let note = "";
@@ -62,7 +67,17 @@ const rows: string[] = [];
   const ms = Date.now() - t0;
   const text = result?.content?.map((c) => c.text ?? "").join("\n") ?? note;
   console.log(`\n=== ${label} (${name}) ${(ms / 1000).toFixed(1)}s${result?.isError ? " [isError]" : ""}\n${text}`);
-  let problem = "";\n  if (outcome === "cancelled") {\n    if (!note) problem = "expected cancellation but the call returned";\n  } else if (note) problem = "unexpected throw";\n  else if (result?.isError) problem = "unexpected isError";\n  else if (expect.status !== undefined) {\n    const status = (result?.structuredContent as { status?: string } | undefined)?.status;\n    if (status !== expect.status) problem = `expected status ${expect.status}, got ${status ?? "none"}`;\n  }\n  if (problem) failures++;\n  rows.push(`${label} | ${name} | ${(ms / 1000).toFixed(1)}s | ${result?.isError ? "isError" : note ? "aborted/threw" : "ok"}${problem ? ` | FAIL: ${problem}` : ""}`);
+  let problem = "";
+  if (outcome === "cancelled") {
+    if (!note) problem = "expected cancellation but the call returned";
+  } else if (note) problem = "unexpected throw";
+  else if (result?.isError) problem = "unexpected isError";
+  else if (expect.status !== undefined) {
+    const status = (result?.structuredContent as { status?: string } | undefined)?.status;
+    if (status !== expect.status) problem = `expected status ${expect.status}, got ${status ?? "none"}`;
+  }
+  if (problem) failures++;
+  rows.push(`${label} | ${name} | ${(ms / 1000).toFixed(1)}s | ${result?.isError ? "isError" : note ? "aborted/threw" : "ok"}${problem ? ` | FAIL: ${problem}` : ""}`);
   return result;
 }
 

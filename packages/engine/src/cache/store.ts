@@ -3,7 +3,8 @@ import { mkdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 import type { Echo } from "../ask/types.js";
 import { NullHistoryCache } from "./null-store.js";
-import { canonicalRoot, repoId } from "./repo-id.js";
+import { cachePath } from "../home/layout.js";
+import { canonicalRoot } from "./repo-id.js";
 
 export interface CommitMeta {
   sha: string;
@@ -13,13 +14,19 @@ export interface CommitMeta {
   ct: number;
 }
 
+/** Which repo on which host a cached host answer belongs to. */
+export interface HostScope {
+  host: string;
+  project: string;
+}
 export interface HistoryCache {
   getCommit(sha: string): CommitMeta | undefined;
   putCommits(commits: CommitMeta[]): void;
   getRead(key: string): unknown | undefined;
   putRead(key: string, value: unknown): void;
-  getGithub(key: string, now: number, ttlMs: number): unknown | undefined;
-  putGithub(key: string, value: unknown, now: number): void;
+  /** Host answers (pulls, issues, review comments), kept apart per host and project. */
+  getHost(scope: HostScope, key: string, now: number, ttlMs: number): unknown | undefined;
+  putHost(scope: HostScope, key: string, value: unknown, now: number): void;
   getEcho(sha: string, inputKey: string): Echo | undefined;
   putEcho(sha: string, inputKey: string, echo: Echo): void;
   getState(key: string): string | undefined;
@@ -30,7 +37,7 @@ export interface HistoryCache {
 }
 
 /** Bump to drop and recreate every table: the cache is disposable. */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -82,7 +89,7 @@ export class SqliteHistoryCache implements HistoryCache {
   if (version !== SCHEMA_VERSION) {
     db.exec(
       "DROP TABLE IF EXISTS commits; DROP TABLE IF EXISTS reads;" +
-        " DROP TABLE IF EXISTS github; DROP TABLE IF EXISTS echoes;" +
+        " DROP TABLE IF EXISTS github; DROP TABLE IF EXISTS host; DROP TABLE IF EXISTS echoes;" +
         " DROP TABLE IF EXISTS state;",
     );
   }
@@ -90,8 +97,9 @@ export class SqliteHistoryCache implements HistoryCache {
     "CREATE TABLE IF NOT EXISTS commits" +
       " (sha TEXT PRIMARY KEY, message TEXT, author TEXT, date TEXT, ct INTEGER);" +
       "CREATE TABLE IF NOT EXISTS reads (key TEXT PRIMARY KEY, json TEXT NOT NULL);" +
-      "CREATE TABLE IF NOT EXISTS github" +
-      " (key TEXT PRIMARY KEY, json TEXT NOT NULL, fetched_at INTEGER NOT NULL);" +
+      "CREATE TABLE IF NOT EXISTS host" +
+      " (host TEXT NOT NULL, project TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL," +
+      " fetched_at INTEGER NOT NULL, PRIMARY KEY (host, project, key));" +
       "CREATE TABLE IF NOT EXISTS echoes" +
       " (sha TEXT PRIMARY KEY, input_key TEXT NOT NULL, json TEXT NOT NULL);" +
       "CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
@@ -148,12 +156,12 @@ export class SqliteHistoryCache implements HistoryCache {
     }
   }
 
-  getGithub(key: string, now: number, ttlMs: number): unknown | undefined {
+  getHost(scope: HostScope, key: string, now: number, ttlMs: number): unknown | undefined {
     if (this.broken) return undefined;
     try {
       const row = this.db
-        .prepare("SELECT json, fetched_at FROM github WHERE key = ?")
-        .get(key) as { json: string; fetched_at: number } | undefined;
+        .prepare("SELECT json, fetched_at FROM host WHERE host = ? AND project = ? AND key = ?")
+        .get(scope.host, scope.project, key) as { json: string; fetched_at: number } | undefined;
       if (row === undefined || now - row.fetched_at >= ttlMs) {
         return undefined;
       }
@@ -162,18 +170,18 @@ export class SqliteHistoryCache implements HistoryCache {
       return this.fail(`unavailable (${messageOf(error)})`, undefined);
     }
   }
-
-  putGithub(key: string, value: unknown, now: number): void {
+  putHost(scope: HostScope, key: string, value: unknown, now: number): void {
     if (this.broken) return;
     try {
       this.db
-        .prepare("INSERT OR REPLACE INTO github (key, json, fetched_at) VALUES (?, ?, ?)")
-        .run(key, JSON.stringify(value), now);
+        .prepare(
+          "INSERT OR REPLACE INTO host (host, project, key, json, fetched_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .run(scope.host, scope.project, key, JSON.stringify(value), now);
     } catch (error) {
       this.fail(`unavailable (${messageOf(error)})`, undefined);
     }
   }
-
   getEcho(sha: string, inputKey: string): Echo | undefined {
     if (this.broken) return undefined;
     try {
@@ -274,7 +282,8 @@ function isInside(parent: string, child: string): boolean {
 }
 
 /**
- * Open `<hadesHome>/<repo-id>.db` (creating `hadesHome`). Never throws: any
+ * Open `<hadesHome>/<repo-id>/cache.db`, creating the repo folder. A legacy
+ * `<hadesHome>/<repo-id>.db` is never opened, moved or deleted. Never throws: any
  * failure, or a database path inside the repo, yields a no-op cache plus a
  * `cache:` warning. Nothing secret is ever passed to the store.
  */
@@ -287,7 +296,7 @@ export function openCache(
     warning,
   });
   try {
-    const dbPath = path.join(opts.hadesHome, `${repoId(repoRoot)}.db`);
+    const dbPath = cachePath(opts.hadesHome, repoRoot);
     if (
       isInside(
         canonicalForComparison(canonicalRoot(repoRoot)),
@@ -296,7 +305,7 @@ export function openCache(
     ) {
       return fallback(`cache: unavailable (database path ${dbPath} is inside the repo)`);
     }
-    mkdirSync(opts.hadesHome, { recursive: true });
+    mkdirSync(path.dirname(dbPath), { recursive: true });
     return { cache: new SqliteHistoryCache(dbPath) };
   } catch (error) {
     return fallback(`cache: unavailable (${messageOf(error)})`);

@@ -121,3 +121,18 @@ describe("runGit", () => {
     expect(gitCallCount()).toBe(before + 1);
   });
 });
+
+describe("gitEnvironment host tokens", () => {
+  it("removes the Enterprise token and keeps unrelated variables", () => {
+    const env = gitEnvironment({
+      HADES_GITHUB_ENTERPRISE_TOKEN: "secret",
+      hades_github_enterprise_token: "variant",
+      KEEP_ME: "yes",
+    }, "win32");
+    expect(env.KEEP_ME).toBe("yes");
+    expect(Object.keys(env).filter((n) => n.toUpperCase() === "HADES_GITHUB_ENTERPRISE_TOKEN")).toEqual([]);
+    const unix = gitEnvironment({ hades_github_enterprise_token: "variant", HADES_GITHUB_ENTERPRISE_TOKEN: "x" }, "linux");
+    expect(unix.HADES_GITHUB_ENTERPRISE_TOKEN).toBeUndefined();
+    expect(unix.hades_github_enterprise_token).toBe("variant");
+  });
+});
