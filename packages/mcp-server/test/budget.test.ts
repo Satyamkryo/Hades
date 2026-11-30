@@ -22,7 +22,7 @@ function historyCommit(sha: string, diff: string) {
     date: "2026-01-01T00:00:00.000Z",
     diff,
     diffTruncated: false,
-    foundBy: ["file-log"] as const,
+    foundBy: ["file-log" as const],
   };
 }
 
@@ -35,7 +35,7 @@ function historyAnswer(count: number, diffChars: number): HistoryAnswer {
     repo: "/repo",
     file: "src/a.ts",
     headSha: "h".repeat(40),
-    github: { mode: "local" },
+    host: { mode: "local" },
     blame: [],
     commits: commits as HistoryAnswer["commits"],
     echoes: commits.map((c) => ({
@@ -254,5 +254,72 @@ describe("shapeReport", () => {
     expect(shaped.entries.length).toBeLessThan(50);
     expect(shaped.note).toContain(`${50 - shaped.entries.length} entries omitted`);
     expect(shaped.entries.map((e) => e.sha)).toEqual(report.entries.slice(0, shaped.entries.length).map((e) => e.sha));
+  });
+});
+
+function escapedWithTests(count: number, diffChars: number, codeChars: number): UnderworldReport {
+  const report = underworldReport(count, 10);
+  report.entries = report.entries.map((entry) => ({
+    ...entry,
+    message: `fix ${entry.sha.slice(0, 7)}\nlong body`,
+    testContext: {
+      sha: entry.sha,
+      message: "m".repeat(1000),
+      filesReverted: ["src/a.ts"],
+      fixDiff: "d".repeat(diffChars),
+      fixDiffTruncated: false,
+      testCommand: "npm test",
+      relatedTests: ["test/a.test.ts"],
+    },
+    suggestedTest: {
+      path: "test/a.regression.test.ts",
+      code: "c".repeat(codeChars),
+      explanation: "Fails while the bug is present.",
+      added: false as const,
+      verification: "not-run" as const,
+    },
+  }));
+  return report;
+}
+
+describe("shapeReport Test context and Suggested tests", () => {
+  it("caps fixDiff at 2 KB with a truncated flag and shortens the context message", () => {
+    const shaped = shapeReport(escapedWithTests(1, 5000, 100), "/tmp/r.json");
+    const context = shaped.entries[0]!.testContext!;
+    expect(context.fixDiff.length).toBeLessThanOrEqual(EXCERPT_MAX_CHARS + "…(truncated)".length);
+    expect(context.fixDiff.endsWith("…(truncated)")).toBe(true);
+    expect(context.fixDiffTruncated).toBe(true);
+    expect(context.message.length).toBeLessThanOrEqual(201);
+    expect(shaped.note).toBeUndefined();
+    // A short diff is left alone.
+    const small = shapeReport(escapedWithTests(1, 50, 100), null).entries[0]!.testContext!;
+    expect(small.fixDiff).toBe("d".repeat(50));
+    expect(small.fixDiffTruncated).toBe(false);
+  });
+
+  it("keeps suggested test code while the result fits", () => {
+    const shaped = shapeReport(escapedWithTests(3, 100, 500), "/tmp/r.json");
+    expect(shaped.entries.every((e) => e.suggestedTest!.code === "c".repeat(500))).toBe(true);
+    expect(shaped.entries.every((e) => e.suggestedTest!.codeOmitted === undefined)).toBe(true);
+  });
+
+  it("drops suggestedTest.code first, from the last entry backwards, before any excerpt", () => {
+    const report = escapedWithTests(30, 100, 8000);
+    const shaped = shapeReport(report, "/tmp/underworld.json");
+    expect(jsonBytes(shaped)).toBeLessThanOrEqual(RESULT_MAX_BYTES);
+    const omitted = shaped.entries.filter((e) => e.suggestedTest!.codeOmitted === true);
+    expect(omitted.length).toBeGreaterThan(0);
+    const last = shaped.entries[shaped.entries.length - 1]!;
+    expect(last.suggestedTest).toMatchObject({ code: "", codeOmitted: true, added: false, verification: "not-run" });
+    // Entries keep their path and explanation; the first entries keep their code.
+    expect(last.suggestedTest!.path).toBe("test/a.regression.test.ts");
+    expect(shaped.entries[0]!.suggestedTest!.code).toBe("c".repeat(8000));
+    // Test output was not touched, because dropping code was enough.
+    expect(shaped.entries.every((e) => e.excerptOmitted !== true)).toBe(true);
+    expect(shaped.note).toBe(
+      `truncated, ${omitted.length} suggested test codes omitted; the full report is at /tmp/underworld.json`,
+    );
+    // The input keeps the full code.
+    expect(report.entries[0]!.suggestedTest!.code.length).toBe(8000);
   });
 });

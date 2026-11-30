@@ -1,0 +1,37 @@
+{
+  "project": "octo/lib",
+  "description": "Three redirects on the same origin, then 200 (allowed)",
+  "call": "commitPulls",
+  "arg": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "exchanges": [
+    {
+      "path": "/repos/octo/lib/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/pulls",
+      "status": 301,
+      "headers": {
+        "location": "{api}/hop1"
+      }
+    },
+    {
+      "path": "/hop1",
+      "status": 301,
+      "headers": {
+        "location": "{api}/hop2"
+      }
+    },
+    {
+      "path": "/hop2",
+      "status": 301,
+      "headers": {
+        "location": "{api}/hop3"
+      }
+    },
+    {
+      "path": "/hop3",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": []
+    }
+  ]
+}

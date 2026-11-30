@@ -1,4 +1,4 @@
-import { HadesAbortError, HadesConfigError, type GithubClient, type LlmClient } from "@hades/engine";
+import { HadesAbortError, HadesConfigError, type GitHost, type LlmClient } from "@hades/engine";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type {
@@ -15,8 +15,8 @@ export interface ServerDeps {
   hadesHome?: string;
   skillsDir?: string;
   llm?: LlmClient | null;
-  /** GitHub client override for tests. When undefined, the engine default applies (real client when the repo has a GitHub remote). */
-  github?: GithubClient | null;
+  /** Git host override for tests. When undefined, the engine default applies (the host of the repo remote). */
+  host?: GitHost | null;
   env?: NodeJS.ProcessEnv;
 }
 

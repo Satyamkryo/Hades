@@ -68,11 +68,11 @@ describe("ask_history", () => {
       const data = result.structuredContent as {
         commits: Array<{ sha: string; diff: string }>;
         echoes: Array<{ sha: string; confidence: string }>;
-        github: { mode: string };
+        host: { mode: string };
       };
       expect(data.commits.length).toBeGreaterThan(0);
       expect(data.echoes.length).toBe(data.commits.length);
-      expect(data.github.mode).toBe("local");
+      expect(data.host.mode).toBe("local");
       const text = (result.content as Array<{ text: string }>)[0]!.text;
       expect(text).toContain(UNTRUSTED_LABEL);
     } finally {
@@ -174,7 +174,8 @@ describe("ask_history", () => {
     repos.push(repo);
     const home = tempDir("hades-home-");
     const fake = createFakeLlm([
-      () => JSON.stringify({ explanation: "the config probably loaded from this change" }),
+      // Not a string at runtime either: the reply is a function, as before. Only the type is cast.
+      (() => JSON.stringify({ explanation: "the config probably loaded from this change" })) as unknown as string,
     ]);
     const { client, close } = await connect({ hadesHome: home, llm: fake });
     try {
@@ -260,29 +261,29 @@ describe("ask_history", () => {
     }
   });
 
-  it("works with No LLM and a null GitHub", async () => {
+  it("works with No LLM and a null host", async () => {
     const repo = fixtureRepo();
     const home = tempDir("hades-home-");
     // setupCleanEnv removed HADES_LLM_* and GITHUB_TOKEN; no llm injected.
-    const { client, close } = await connect({ hadesHome: home, github: null });
+    const { client, close } = await connect({ hadesHome: home, host: null });
     try {
       const result = await client.callTool({
         name: "ask_history",
         arguments: { repo: repo.dir, file: "src/a.ts" },
       });
       expect(result.isError).toBeFalsy();
-      const data = result.structuredContent as { github: { mode: string } };
-      expect(data.github.mode).toBe("local");
+      const data = result.structuredContent as { host: { mode: string } };
+      expect(data.host.mode).toBe("local");
     } finally {
       await close();
     }
   });
 
-  it("passes an injected github through and omits it by default", async () => {
+  it("passes an injected host through and omits it by default", async () => {
     const repo = fixtureRepo();
     const home = tempDir("hades-home-");
     engineAskHistoryCalls().length = 0;
-    const nulled = await connect({ hadesHome: home, github: null });
+    const nulled = await connect({ hadesHome: home, host: null });
     try {
       const result = await nulled.client.callTool({
         name: "ask_history",
@@ -291,13 +292,13 @@ describe("ask_history", () => {
       expect(result.isError).toBeFalsy();
       const calls = engineAskHistoryCalls();
       expect(calls.length).toBeGreaterThan(0);
-      expect(calls[calls.length - 1]![3]).toMatchObject({ github: null });
+      expect(calls[calls.length - 1]![3]).toMatchObject({ host: null });
     } finally {
       await nulled.close();
     }
 
-    // Default path: no github key at all, so the engine default applies
-    // (real GitHub client for GitHub remotes, token from the environment).
+    // Default path: no host key at all, so the engine default applies
+    // (real host client for GitHub remotes, token from the environment).
     engineAskHistoryCalls().length = 0;
     const plain = await connect({ hadesHome: home });
     try {
@@ -309,7 +310,7 @@ describe("ask_history", () => {
       const calls = engineAskHistoryCalls();
       expect(calls.length).toBeGreaterThan(0);
       const deps = calls[calls.length - 1]![3] as Record<string, unknown>;
-      expect("github" in deps).toBe(false);
+      expect("host" in deps).toBe(false);
     } finally {
       await plain.close();
     }

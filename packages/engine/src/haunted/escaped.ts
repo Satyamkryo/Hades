@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { defaultHadesHome } from "../home/layout.js";
 import { findNewestReport } from "../report/store.js";
 
 /**
@@ -30,13 +31,13 @@ export interface EscapedSoulsResult {
 
 /**
  * Read escaped souls from the newest matching summoning report in
- * `<hadesHome>/reports/`. Read-only: the newest-report scan uses only
- * `readdir`, `stat` and `readFile`, so directory and file mtimes are left
- * unchanged.
+ * `<hadesHome>/<repo-id>/reports/` (and the legacy `<hadesHome>/reports/`). It never
+ * changes a report's bytes or mtime; the only file operations are the legacy moves
+ * in `migrateLegacyReports`.
  */
 export async function readEscapedSouls(
   repoRoot: string,
-  hadesHome: string,
+  hadesHome: string = defaultHadesHome(),
 ): Promise<EscapedSoulsResult> {
   const { report, warnings } = await findNewestReport(repoRoot, hadesHome, escapedReportSchema);
   const byFile = new Map<string, string[]>();

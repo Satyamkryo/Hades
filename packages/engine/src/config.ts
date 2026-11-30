@@ -19,6 +19,10 @@ export interface ResurrectOptions {
   excerptChars?: number;
   /** Rerun failing tests this many times (0..3). Reruns are an optional feature. */
   rerunOnFail?: number;
+  /** Ask the LLM for a Suggested test per Escaped soul (default false). */
+  suggestTests?: boolean;
+  /** At most this many Suggested tests are asked for (1-50, default 5). */
+  maxTestSuggestions?: number;
 }
 
 export interface ResolvedOptions {
@@ -35,10 +39,13 @@ export interface ResolvedOptions {
   alwaysInstall: boolean;
   excerptChars: number;
   rerunOnFail: number;
+  suggestTests: boolean;
+  maxTestSuggestions: number;
 }
 
 export interface ResurrectDeps {
-  llm?: LlmClient;
+  /** `null` turns the engine's own LLM off, even when `HADES_LLM_*` is set. */
+  llm?: LlmClient | null;
   signal?: AbortSignal;
   onProgress?: (event: ProgressEvent) => void;
 }
@@ -61,6 +68,8 @@ export const DEFAULT_OPTIONS = {
   alwaysInstall: false,
   excerptChars: 4000,
   rerunOnFail: 0,
+  suggestTests: false,
+  maxTestSuggestions: 5,
 } as const;
 
 const positiveInt = z.number().int().positive();
@@ -86,6 +95,8 @@ const optionsSchema = z
     alwaysInstall: z.boolean().default(DEFAULT_OPTIONS.alwaysInstall),
     excerptChars: positiveInt.default(DEFAULT_OPTIONS.excerptChars),
     rerunOnFail: z.number().int().min(0).max(3).default(DEFAULT_OPTIONS.rerunOnFail),
+    suggestTests: z.boolean().default(DEFAULT_OPTIONS.suggestTests),
+    maxTestSuggestions: z.number().int().min(1).max(50).default(DEFAULT_OPTIONS.maxTestSuggestions),
   })
   .strict()
   .refine((o) => !o.alwaysInstall || o.installCommand !== undefined, {

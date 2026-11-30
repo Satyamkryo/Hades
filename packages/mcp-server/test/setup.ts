@@ -1,5 +1,6 @@
 import fc from "fast-check";
-import { afterAll } from "vitest";
+import { afterAll, beforeAll } from "vitest";
+import { startRealHomeGuard } from "../../engine/test/helpers/real-home-guard.js";
 import { leakedTemps } from "../../engine/src/summon/temp-registry.js";
 
 // A failing property prints its seed, path and counterexample, so it can be replayed with
@@ -14,4 +15,14 @@ afterAll(() => {
   if (leaked.length > 0) {
     throw new Error(`temp folders created by this test file were not removed:\n${leaked.join("\n")}`);
   }
+});
+
+// Fail the file if anything under the real ~/.hades was added, changed or removed while it ran.
+// The guard only reads names, sizes and mtimes.
+let checkRealHome: (() => void) | undefined;
+beforeAll(() => {
+  checkRealHome = startRealHomeGuard();
+});
+afterAll(() => {
+  checkRealHome?.();
 });

@@ -53,6 +53,8 @@ function fixtureReport(repoDir: string, baseSha: string): UnderworldReport {
       alwaysInstall: false,
       excerptChars: 4000,
       rerunOnFail: 0,
+      suggestTests: false,
+      maxTestSuggestions: 5,
     },
     deps: { method: "none", workspace: false },
     warnings: [],
@@ -180,6 +182,61 @@ describe("resurrection_report", () => {
           })
         ).isError,
       ).toBe(true);
+    } finally {
+      await close();
+    }
+  });
+});
+
+describe("resurrection_report suggested tests", () => {
+  it("returns Test context and Suggested tests of Escaped souls, with the reminder line", async () => {
+    const repo = fixtureRepo();
+    const home = tempDir("hades-home-");
+    const headSha = repo.shas[repo.shas.length - 1]!;
+    const fixSha = repo.shas[0]!;
+    const report = fixtureReport(repo.dir, headSha);
+    report.entries = [
+      {
+        sha: fixSha,
+        message: "fix crash in a",
+        matchedRules: ["keyword"],
+        llmReason: "not checked: no LLM configured",
+        filesReverted: ["src/a.ts"],
+        label: "escaped",
+        testOutputExcerpt: "ok",
+        durationMs: 1,
+        runs: 1,
+        testContext: {
+          sha: fixSha,
+          message: "fix crash in a",
+          filesReverted: ["src/a.ts"],
+          fixDiff: "diff --git a/src/a.ts b/src/a.ts\n+x\n",
+          fixDiffTruncated: false,
+          testCommand: "npm test",
+          relatedTests: ["test/a.test.ts"],
+        },
+        suggestedTest: {
+          path: "test/a.regression.test.ts",
+          code: "test('a');\n",
+          explanation: "Fails with the bug.",
+          added: false,
+          verification: "not-run",
+        },
+      },
+    ];
+    await saveReport(report, { hadesHome: home });
+    const { client, close } = await connect({ hadesHome: home });
+    try {
+      const result = await client.callTool({ name: "resurrection_report", arguments: { repo: repo.dir } });
+      expect(result.isError).toBeFalsy();
+      const data = result.structuredContent as {
+        entries: Array<{ testContext?: { relatedTests: string[] }; suggestedTest?: { path: string; added: boolean; code: string } }>;
+      };
+      expect(data.entries[0]!.testContext?.relatedTests).toEqual(["test/a.test.ts"]);
+      expect(data.entries[0]!.suggestedTest).toMatchObject({ path: "test/a.regression.test.ts", added: false, code: "test('a');\n" });
+      const text = (result.content as Array<{ text: string }>)[0]!.text;
+      expect(text).toContain("suggested test: test/a.regression.test.ts");
+      expect(text).toContain("Hades shows suggested tests; it never adds them to your repo.");
     } finally {
       await close();
     }

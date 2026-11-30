@@ -16,6 +16,7 @@ const candidateSchema = z.object({
   wouldRevert: z.array(z.string()),
   skippedTests: z.array(z.string()),
   skippedNonCode: z.array(z.string()),
+  nothingToRevert: z.boolean(),
 });
 
 const outputSchema = z.object({
@@ -68,8 +69,8 @@ export function registerSummon(server: McpServer, deps: ServerDeps): void {
       }
       const shown = list.candidates.slice(0, 12);
       for (const candidate of shown) {
-        const revert = candidate.wouldRevert.length > 0 ? candidate.wouldRevert.join(", ") : "none";
-        lines.push(`  ${shortSha(candidate.sha)} ${quote(candidate.message)} [revert: ${revert}]`);
+        const marker = candidate.nothingToRevert ? "[nothing to revert]" : `[revert: ${candidate.wouldRevert.join(", ")}]`;
+        lines.push(`  ${shortSha(candidate.sha)} ${quote(candidate.message)} ${marker}`);
       }
       if (list.candidates.length > shown.length) {
         lines.push(`…and ${list.candidates.length - shown.length} more (see structured result)`);

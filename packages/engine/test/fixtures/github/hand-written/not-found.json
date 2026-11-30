@@ -1,0 +1,18 @@
+{
+  "project": "octo/lib",
+  "description": "404",
+  "call": "commitPulls",
+  "arg": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "exchanges": [
+    {
+      "path": "/repos/octo/lib/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/pulls",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "message": "Not Found"
+      }
+    }
+  ]
+}

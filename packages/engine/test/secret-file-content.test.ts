@@ -31,7 +31,7 @@ function marker(): string {
 }
 
 function dumpCache(home: string, repoDir: string): string {
-  const dbPath = path.join(home, `${repoId(repoDir)}.db`);
+  const dbPath = path.join(home, repoId(repoDir), "cache.db");
   const db = new Database(dbPath, { readonly: true });
   try {
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
@@ -108,9 +108,10 @@ describe("secret-file content never leaves the engine", () => {
     const home = tempDir("hades-home-");
     try {
       const fake = createFakeLlm([
-        () => JSON.stringify({ explanation: "the config probably loaded from this change" }),
+        // Not a string at runtime either: the reply is a function, as before. Only the type is cast.
+        (() => JSON.stringify({ explanation: "the config probably loaded from this change" })) as unknown as string,
       ]);
-      const result = await askHistory(repo.dir, "config.ts", {}, { llm: fake, hadesHome: home, github: null });
+      const result = await askHistory(repo.dir, "config.ts", {}, { llm: fake, hadesHome: home, host: null });
       expect(fake.calls.length).toBeGreaterThan(0);
       for (const call of fake.calls) {
         expect(call.user).not.toContain(secret);

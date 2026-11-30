@@ -147,6 +147,15 @@ describe("defineTool wrapper", () => {
     expect(calls).toBe(2);
   });
 
+  it("redacts the Enterprise token from error text", async () => {
+    process.env["HADES_GITHUB_ENTERPRISE_TOKEN"] = "ghe-secret-3";
+    const server = toolServer(async () => {
+      throw new HadesConfigError("bad ghe-secret-3 repo");
+    });
+    const result = await callProbe(server);
+    expect((result.content as Array<{ text: string }>)[0]!.text).toBe("bad *** repo");
+    delete process.env["HADES_GITHUB_ENTERPRISE_TOKEN"];
+  });
   it("redacts secrets from error text", async () => {
     process.env["GITHUB_TOKEN"] = "gh-secret-2";
     const server = toolServer(async () => {

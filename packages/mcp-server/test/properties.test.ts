@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { resolveShas } from "../../engine/src/history/choose.js";
 import type { CommitInfo } from "../../engine/src/history/scan.js";
-import { mixedFixScenario, type MixedFixScenario } from "../../engine/test/helpers/arbitraries.js";
+import { cleanScenario, mixedFixScenario, type MixedFixScenario } from "../../engine/test/helpers/arbitraries.js";
 import { answer, createFakeLlm } from "../../engine/test/helpers/fake-llm.js";
 import { parsePropertyRuns, parsePropertyTimeoutMs } from "../../engine/test/helpers/property-runs.js";
 import { git, makeRepo as makeRepoRaw, type CommitSpec, type TestRepo } from "../../engine/test/helpers/repo.js";
@@ -143,6 +143,8 @@ describe("server properties", () => {
     "P1+P2: after any tool sequence the tree is unchanged and every reported SHA exists",
     async () => {
       const tmpBefore = tempLeftovers();
+      // P2 must really check a Test context SHA: count the escaped entries that carry one.
+      let escapedWithContext = 0;
       await fc.assert(
         fc.asyncProperty(
           mixedFixScenario,
@@ -156,7 +158,7 @@ describe("server properties", () => {
               const before = snapshot(r.dir);
               const home = makeHome();
               const skills = makeHome();
-              const { client, slot, close } = await connect({ hadesHome: home, skillsDir: skills, github: null, llm: null });
+              const { client, slot, close } = await connect({ hadesHome: home, skillsDir: skills, host: null, llm: null });
               const results: unknown[] = [];
               try {
                 for (const op of ops) {
@@ -217,6 +219,14 @@ describe("server properties", () => {
                 expect(readFileSync(path.join(r.dir, "node_modules", "marker.txt"), "utf8")).toBe("marker");
                 // P2: every SHA in a SHA field exists in the repo.
                 for (const result of results) {
+                  const entries = (result as { entries?: { label?: string; sha?: string; testContext?: { sha?: string } }[] } | undefined)?.entries;
+                  for (const entry of Array.isArray(entries) ? entries : []) {
+                    if (entry.label === "escaped" && entry.testContext !== undefined) {
+                      expect(entry.testContext.sha).toBe(entry.sha);
+                      expect(collectShas(entry.testContext)).toEqual([entry.sha]);
+                      escapedWithContext += 1;
+                    }
+                  }
                   for (const sha of collectShas(result)) {
                     expect(() => git(r.dir, "cat-file", "-e", `${sha}^{commit}`)).not.toThrow();
                   }
@@ -229,8 +239,13 @@ describe("server properties", () => {
             }
           },
         ),
-        GIT_RUNS,
+        {
+          ...GIT_RUNS,
+          // One fixed run with a clean fix and a host Summoning, so an escaped entry is certain.
+          examples: [[fc.sample(cleanScenario, { numRuns: 1, seed: 42 })[0]!, false, ["resurrectHost"]]],
+        },
       );
+      expect(escapedWithContext).toBeGreaterThan(0);
     },
     PROPERTY_TIMEOUT,
   );
@@ -280,7 +295,7 @@ describe("server properties", () => {
             const echoFake = createFakeLlm(() =>
               JSON.stringify({ explanation: "the config probably loaded from this change" }),
             );
-            const asked = await connect({ hadesHome: home, llm: echoFake, github: null });
+            const asked = await connect({ hadesHome: home, llm: echoFake, host: null });
             try {
               const answer = await asked.client.callTool({
                 name: "ask_history",
@@ -300,7 +315,7 @@ describe("server properties", () => {
             }
 
             const confirmFake = createFakeLlm([answer(true, "yes")]);
-            const summoned = await connect({ hadesHome: home, llm: confirmFake, github: null });
+            const summoned = await connect({ hadesHome: home, llm: confirmFake, host: null });
             try {
               const result = await summoned.client.callTool({ name: "resurrect", arguments: { repo: r.dir } });
               expect(result.isError).toBeFalsy();
@@ -315,7 +330,7 @@ describe("server properties", () => {
               await summoned.close();
             }
 
-            const plain = await connect({ hadesHome: home, llm: null, github: null });
+            const plain = await connect({ hadesHome: home, llm: null, host: null });
             try {
               for (const call of [
                 { name: "summon", arguments: { repo: r.dir } },
@@ -335,6 +350,7 @@ describe("server properties", () => {
         }),
         GIT_RUNS,
       );
+
     },
     PROPERTY_TIMEOUT,
   );
@@ -355,7 +371,7 @@ describe("server properties", () => {
             const r = makeRepo(commits);
             try {
               const home = makeHome();
-              const { client, close } = await connect({ hadesHome: home, github: null, llm: null });
+              const { client, close } = await connect({ hadesHome: home, host: null, llm: null });
               try {
                 const result = await client.callTool({
                   name: "ask_history",
@@ -400,6 +416,7 @@ describe("server properties", () => {
         ),
         GIT_RUNS,
       );
+
     },
     PROPERTY_TIMEOUT,
   );
@@ -431,7 +448,7 @@ describe("server properties", () => {
             const r = makeRepo(commits);
             try {
               const home = makeHome();
-              const { client, close } = await connect({ hadesHome: home, github: null, llm: null });
+              const { client, close } = await connect({ hadesHome: home, host: null, llm: null });
               try {
                 const shas = r.shas.slice(1);
                 const result = await client.callTool({ name: "resurrect", arguments: { repo: r.dir, shas } });
@@ -470,6 +487,7 @@ describe("server properties", () => {
         ),
         GIT_RUNS,
       );
+
     },
     PROPERTY_TIMEOUT,
   );

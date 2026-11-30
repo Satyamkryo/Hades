@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { askHistory } from "../src/ask/ask-history.js";
 import { gitCallCount } from "../src/git/exec.js";
-import { createFakeGithub } from "./helpers/fake-github.js";
+import { createFakeHost } from "./helpers/fake-host.js";
 import { makeRepo } from "./helpers/repo.js";
 
 const tempDirs: string[] = [];
@@ -36,13 +36,13 @@ describe("askHistory git call budget", () => {
       const repo = makeSizedRepo(n);
       const home = tempDir("hades-home-");
       try {
-        const fake = createFakeGithub();
+        const fake = createFakeHost();
         const before = gitCallCount();
         const answer = await askHistory(
           repo.dir,
           "calc.c",
           { lines: [1, 2], symbol: "add" },
-          { github: fake.client, llm: null, hadesHome: home },
+          { host: fake.host, llm: null, hadesHome: home },
         );
         counts.push(gitCallCount() - before);
         expect(answer.commits).toHaveLength(n);
@@ -61,8 +61,8 @@ describe("askHistory git call budget", () => {
     const repo = makeSizedRepo(10);
     const home = tempDir("hades-home-");
     try {
-      const fake = createFakeGithub();
-      const deps = { github: fake.client, llm: null, hadesHome: home } as const;
+      const fake = createFakeHost();
+      const deps = { host: fake.host, llm: null, hadesHome: home } as const;
       const beforeCold = gitCallCount();
       await askHistory(repo.dir, "calc.c", { lines: [1, 2], symbol: "add" }, { ...deps });
       const cold = gitCallCount() - beforeCold;

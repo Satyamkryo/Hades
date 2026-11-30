@@ -1,0 +1,20 @@
+Hades third-party programs
+==========================
+
+Hades runs the programs below as separate processes. You install them yourself; Hades does
+not bundle, vendor or copy their code. npm package dependencies are listed in
+package-lock.json and are not repeated here.
+
+Entry format (one block per program, blocks separated by a blank line):
+
+  Name:      <program name>
+  Homepage:  <URL>
+  License:   <SPDX identifier>
+  Runner:    packages/engine/src/runners/<file>.ts
+  Called as: separate program, installed by the user
+  Notes:     <anything else, or "none">
+
+Programs
+--------
+
+(none yet: no runner exists in this build)

@@ -1,0 +1,166 @@
+{
+  "description": "Unauthenticated response from api.github.com for iamkun/dayjs (no token used or stored)",
+  "call": "reviewComments",
+  "arg": 3267,
+  "project": "iamkun/dayjs",
+  "exchanges": [
+    {
+      "path": "/repos/iamkun/dayjs/pulls/3267/comments?per_page=100",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "x-ratelimit-limit": "60",
+        "x-ratelimit-remaining": "52",
+        "x-ratelimit-used": "8",
+        "x-ratelimit-resource": "core",
+        "x-ratelimit-reset": "1795956027"
+      },
+      "body": [
+        {
+          "url": "https://api.github.com/repos/iamkun/dayjs/pulls/comments/4683099216",
+          "pull_request_review_id": 6043174554,
+          "id": 4683099216,
+          "node_id": "PRRC_kwDOB675s88AAAABFyJsUA",
+          "diff_hunk": "@@ -9,6 +9,12 @@ const locale = {\n   monthsShort: 'දුරු_නව_මැදි_බක්_වෙස_පොසො_ඇස_නිකි_බින_වප්_ඉල්_උඳු'.split('_'),\n   weekdaysMin: 'ඉ_ස_අ_බ_බ්‍ර_සි_සෙ'.split('_'),\n   ordinal: n => n,\n+  meridiem: (hour, minute, isLowercase) => {\n+    if (hour > 11) {\n+      return isLowercase ? 'ප.ව.' : 'පස් වරු'",
+          "path": "src/locale/si.js",
+          "commit_id": "cc5ca7e5ad8853f2dab394b0d8d0fbcc78fba4a3",
+          "original_commit_id": "cc5ca7e5ad8853f2dab394b0d8d0fbcc78fba4a3",
+          "user": {
+            "login": "dinithija",
+            "id": 80757159,
+            "node_id": "MDQ6VXNlcjgwNzU3MTU5",
+            "avatar_url": "https://avatars.githubusercontent.com/u/80757159?v=4",
+            "gravatar_id": "",
+            "url": "https://api.github.com/users/dinithija",
+            "html_url": "https://github.com/dinithija",
+            "followers_url": "https://api.github.com/users/dinithija/followers",
+            "following_url": "https://api.github.com/users/dinithija/following{/other_user}",
+            "gists_url": "https://api.github.com/users/dinithija/gists{/gist_id}",
+            "starred_url": "https://api.github.com/users/dinithija/starred{/owner}{/repo}",
+            "subscriptions_url": "https://api.github.com/users/dinithija/subscriptions",
+            "organizations_url": "https://api.github.com/users/dinithija/orgs",
+            "repos_url": "https://api.github.com/users/dinithija/repos",
+            "events_url": "https://api.github.com/users/dinithija/events{/privacy}",
+            "received_events_url": "https://api.github.com/users/dinithija/received_events",
+            "type": "User",
+            "user_view_type": "public",
+            "site_admin": false
+          },
+          "body": "```suggestion\n      return isLowercase ? 'ප.ව.' : 'පස්වරු'\n```",
+          "created_at": "2026-11-24T16:23:25Z",
+          "updated_at": "2026-11-24T16:27:42Z",
+          "html_url": "https://github.com/iamkun/dayjs/pull/3267#discussion_r4683099216",
+          "pull_request_url": "https://api.github.com/repos/iamkun/dayjs/pulls/3267",
+          "_links": {
+            "self": {
+              "href": "https://api.github.com/repos/iamkun/dayjs/pulls/comments/4683099216"
+            },
+            "html": {
+              "href": "https://github.com/iamkun/dayjs/pull/3267#discussion_r4683099216"
+            },
+            "pull_request": {
+              "href": "https://api.github.com/repos/iamkun/dayjs/pulls/3267"
+            }
+          },
+          "reactions": {
+            "url": "https://api.github.com/repos/iamkun/dayjs/pulls/comments/4683099216/reactions",
+            "total_count": 0,
+            "+1": 0,
+            "-1": 0,
+            "laugh": 0,
+            "hooray": 0,
+            "confused": 0,
+            "heart": 0,
+            "rocket": 0,
+            "eyes": 0
+          },
+          "start_line": null,
+          "original_start_line": null,
+          "start_side": null,
+          "line": 14,
+          "original_line": 14,
+          "side": "RIGHT",
+          "author_association": "CONTRIBUTOR",
+          "original_position": 6,
+          "position": 6,
+          "subject_type": "line",
+          "is_copilot_code_review": false,
+          "copilot_code_review_severity": null,
+          "copilot_code_review_sources": []
+        },
+        {
+          "url": "https://api.github.com/repos/iamkun/dayjs/pulls/comments/4683106164",
+          "pull_request_review_id": 6043174554,
+          "id": 4683106164,
+          "node_id": "PRRC_kwDOB675s88AAAABFyKHdA",
+          "diff_hunk": "@@ -9,6 +9,12 @@ const locale = {\n   monthsShort: 'දුරු_නව_මැදි_බක්_වෙස_පොසො_ඇස_නිකි_බින_වප්_ඉල්_උඳු'.split('_'),\n   weekdaysMin: 'ඉ_ස_අ_බ_බ්‍ර_සි_සෙ'.split('_'),\n   ordinal: n => n,\n+  meridiem: (hour, minute, isLowercase) => {\n+    if (hour > 11) {\n+      return isLowercase ? 'ප.ව.' : 'පස් වරු'\n+    }\n+    return isLowercase ? 'පෙ.ව.' : 'පෙර වරු'",
+          "path": "src/locale/si.js",
+          "commit_id": "cc5ca7e5ad8853f2dab394b0d8d0fbcc78fba4a3",
+          "original_commit_id": "cc5ca7e5ad8853f2dab394b0d8d0fbcc78fba4a3",
+          "user": {
+            "login": "dinithija",
+            "id": 80757159,
+            "node_id": "MDQ6VXNlcjgwNzU3MTU5",
+            "avatar_url": "https://avatars.githubusercontent.com/u/80757159?v=4",
+            "gravatar_id": "",
+            "url": "https://api.github.com/users/dinithija",
+            "html_url": "https://github.com/dinithija",
+            "followers_url": "https://api.github.com/users/dinithija/followers",
+            "following_url": "https://api.github.com/users/dinithija/following{/other_user}",
+            "gists_url": "https://api.github.com/users/dinithija/gists{/gist_id}",
+            "starred_url": "https://api.github.com/users/dinithija/starred{/owner}{/repo}",
+            "subscriptions_url": "https://api.github.com/users/dinithija/subscriptions",
+            "organizations_url": "https://api.github.com/users/dinithija/orgs",
+            "repos_url": "https://api.github.com/users/dinithija/repos",
+            "events_url": "https://api.github.com/users/dinithija/events{/privacy}",
+            "received_events_url": "https://api.github.com/users/dinithija/received_events",
+            "type": "User",
+            "user_view_type": "public",
+            "site_admin": false
+          },
+          "body": "```suggestion\n    return isLowercase ? 'පෙ.ව.' : 'පෙරවරු'\n```",
+          "created_at": "2026-11-24T16:23:57Z",
+          "updated_at": "2026-11-24T16:27:42Z",
+          "html_url": "https://github.com/iamkun/dayjs/pull/3267#discussion_r4683106164",
+          "pull_request_url": "https://api.github.com/repos/iamkun/dayjs/pulls/3267",
+          "_links": {
+            "self": {
+              "href": "https://api.github.com/repos/iamkun/dayjs/pulls/comments/4683106164"
+            },
+            "html": {
+              "href": "https://github.com/iamkun/dayjs/pull/3267#discussion_r4683106164"
+            },
+            "pull_request": {
+              "href": "https://api.github.com/repos/iamkun/dayjs/pulls/3267"
+            }
+          },
+          "reactions": {
+            "url": "https://api.github.com/repos/iamkun/dayjs/pulls/comments/4683106164/reactions",
+            "total_count": 0,
+            "+1": 0,
+            "-1": 0,
+            "laugh": 0,
+            "hooray": 0,
+            "confused": 0,
+            "heart": 0,
+            "rocket": 0,
+            "eyes": 0
+          },
+          "start_line": null,
+          "original_start_line": null,
+          "start_side": null,
+          "line": 16,
+          "original_line": 16,
+          "side": "RIGHT",
+          "author_association": "CONTRIBUTOR",
+          "original_position": 8,
+          "position": 8,
+          "subject_type": "line",
+          "is_copilot_code_review": false,
+          "copilot_code_review_severity": null,
+          "copilot_code_review_sources": []
+        }
+      ]
+    }
+  ]
+}

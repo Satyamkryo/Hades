@@ -1,0 +1,18 @@
+{
+  "project": "octo/lib",
+  "description": "422 for a commit GitHub does not know",
+  "call": "commitPulls",
+  "arg": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "exchanges": [
+    {
+      "path": "/repos/octo/lib/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/pulls",
+      "status": 422,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": {
+        "message": "No commit found for SHA"
+      }
+    }
+  ]
+}

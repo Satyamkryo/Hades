@@ -5,13 +5,16 @@
   packages/app, and later packages/vscode-ext (planned).
 - The engine has no MCP, VS Code or git host SDK dependencies, so it can be tested alone.
 - MCP: official MCP TypeScript SDK, stdio transport (packages/mcp-server only).
-- Git: real git through `node:child_process` `execFile` with an argument array. No shell,
-  no simple-git. Keep git calls few: one call per question, never one per commit
+- Git: real git through `node:child_process` `execFile` with an argument array (`git` on
+  `PATH`, or the absolute path in `HADES_GIT_PATH`). No shell, no simple-git. Keep git calls few: one call per question, never one per commit
   (process spawns are slow on Windows).
 - Git hosts: one `GitHost` interface in the engine with an adapter per host. The engine
   reads with plain `fetch`, GET only. Posting reviews happens only in packages/cerberus.
-  - GitHub: `https://api.github.com` by default; `HADES_GITHUB_API_URL` for Enterprise
-    Server. Token only from `GITHUB_TOKEN`.
+  - GitHub: `https://api.github.com` by default; `HADES_GITHUB_API_URL` (https only) for
+    Enterprise Server. One token per host: `GITHUB_TOKEN` is sent only to
+    `api.github.com`, `HADES_GITHUB_ENTERPRISE_TOKEN` only to the Enterprise API base.
+    Never send one host's token to another host; redirects are followed only within the
+    same API origin.
   - GitHub is the only git host in this build. GitLab (planned): `https://gitlab.com/api/v4`
     by default; `HADES_GITLAB_URL` for self-managed. Token only from `GITLAB_TOKEN`.
   - Host detection: from the `origin` remote host, matched against the default hosts and
@@ -32,7 +35,8 @@
   `~/.hades/<repo-id>/phantoms/`. Target URLs must be localhost (`localhost`, `127.0.0.1`,
   `::1`) or on the allowlist in `HADES_PHANTOM_ALLOW` (comma-separated hosts). App test
   credentials only from environment variables.
-- Cache and reports: one folder per repo under `~/.hades/`, never inside the repo.
+- Cache and reports: one folder per repo under `~/.hades/<repo-id>/` (`cache.db`,
+  `reports/`, `history/`, later `phantoms/`), never inside the repo.
 - Tests: Vitest. Property-based tests with fast-check for every safety guarantee.
   Git-backed properties run `HADES_PROPERTY_RUNS` times (default 5); run
   `npm run test:props:full` (20 runs) before each release. A global check fails the test
@@ -58,8 +62,8 @@
   Playwright logs and page text) passes through the shared secret-redaction helper before it
   reaches an LLM, a report, the cache or a tool result. The helper (built in the Warding
   spec, then hooked into Summoning test output in the same task):
-  - removes known secrets exactly (`GITHUB_TOKEN`, `HADES_LLM_API_KEY`, Phantom credentials
-    from the environment);
+  - removes known secrets exactly (`GITHUB_TOKEN`, `HADES_GITHUB_ENTERPRISE_TOKEN`,
+    `HADES_LLM_API_KEY`, Phantom credentials from the environment);
   - removes known key formats best-effort (GitHub tokens, AWS keys, OpenAI-style keys,
     private-key blocks);
   - never reads secret files to learn their values;

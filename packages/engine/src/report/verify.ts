@@ -5,7 +5,8 @@ import type { ReportTotals, UnderworldReport } from "./types.js";
 export type PhaseTotals = Pick<
   ReportTotals,
   "commitsScanned" | "candidates" | "rejectedByLlm" | "llmErrors" | "unchecked" | "staleCleaned"
->;
+> &
+  Partial<Pick<ReportTotals, "skippedNothingToRevert">>;
 
 /** A report before verification: no totals and no dropped list yet. */
 export type UnverifiedReport = Omit<UnderworldReport, "totals" | "droppedUnverified">;

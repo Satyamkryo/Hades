@@ -1,0 +1,57 @@
+{
+  "project": "octo/lib",
+  "description": "Empty, blank and null review comment bodies are dropped",
+  "call": "reviewComments",
+  "arg": 7,
+  "exchanges": [
+    {
+      "path": "/repos/octo/lib/pulls/7/comments?per_page=100",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "body": [
+        {
+          "id": 201,
+          "html_url": "https://github.com/octo/lib/pull/7#discussion_r201",
+          "path": "src/a.ts",
+          "body": "",
+          "created_at": "2024-05-01T12:00:00Z",
+          "user": {
+            "login": "reviewer"
+          }
+        },
+        {
+          "id": 202,
+          "html_url": "https://github.com/octo/lib/pull/7#discussion_r202",
+          "path": "src/a.ts",
+          "body": "   \n",
+          "created_at": "2024-05-01T12:00:00Z",
+          "user": {
+            "login": "reviewer"
+          }
+        },
+        {
+          "id": 203,
+          "html_url": "https://github.com/octo/lib/pull/7#discussion_r203",
+          "path": "src/a.ts",
+          "body": null,
+          "created_at": "2024-05-01T12:00:00Z",
+          "user": {
+            "login": "reviewer"
+          }
+        },
+        {
+          "id": 204,
+          "html_url": "https://github.com/octo/lib/pull/7#discussion_r204",
+          "path": "src/b.ts",
+          "body": "keep the timeout",
+          "created_at": "2024-05-01T12:00:00Z",
+          "user": {
+            "login": "reviewer"
+          }
+        }
+      ]
+    }
+  ]
+}

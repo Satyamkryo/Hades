@@ -6,9 +6,11 @@ import {
   type ResurrectDeps,
   type ResurrectOptions,
 } from "./config.js";
-import { HadesConfigError } from "./errors.js";
+import { HadesAbortError, HadesConfigError } from "./errors.js";
 import { isRuleMatched, selectCandidates } from "./history/candidates.js";
+import { makeNonCodeMatcher, makeTestFileMatcher, selectFiles } from "./classify/files.js";
 import { resolveShas } from "./history/choose.js";
+import { readFilesForCommits } from "./history/commit-files.js";
 import { changedFiles, diffSummary } from "./history/fix-diff.js";
 import { scanCommits } from "./history/scan.js";
 import { createOpenAiCompatibleClient } from "./llm/client.js";
@@ -24,6 +26,8 @@ import { runBaseline } from "./summon/baseline.js";
 import { planDeps, type DepsPlan } from "./summon/deps-plan.js";
 import { cleanStaleWorktrees } from "./summon/stale.js";
 import { summonOne } from "./summon/summon-one.js";
+import { SUGGEST_TEST_TIMEOUT_MS, suggestTests } from "./summon/suggest-test.js";
+import { buildTestContexts } from "./summon/test-context.js";
 
 const NO_DEPS: DepsPlan = { method: "none", workspace: false };
 
@@ -39,6 +43,8 @@ export function chooseLlm(
   deps: ResurrectDeps,
   env: NodeJS.ProcessEnv,
   signal?: AbortSignal,
+  /** Per-request timeout of a client built from the environment; injected clients keep their own. */
+  timeoutMs?: number,
 ): LlmChoice {
   if (deps.llm !== undefined && deps.llm !== null) return { kind: "llm", client: deps.llm };
   if (deps.llm === null) return { kind: "none" };
@@ -47,7 +53,10 @@ export function chooseLlm(
   if (missing.length === 0) {
     const client = createOpenAiCompatibleClient(
       readLlmEnv(env),
-      signal !== undefined ? { signal } : {},
+      {
+        ...(signal !== undefined ? { signal } : {}),
+        ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+      },
     );
     return { kind: "llm", client };
   }
@@ -130,6 +139,25 @@ export async function resurrect(
   const commits = await scanCommits(repo, opts.maxCommits, baseSha);
   throwIfAborted(signal);
   const selection = selectCandidates(commits);
+  // Nothing-to-revert Candidates (only test or non-code files changed) would only end as `lost`
+  // runs and cost LLM calls. They are removed here, before the rules filter, the LLM loop and
+  // `limit`. Host-chosen SHAs skip this split. One git call reads the files of all commits.
+  let skippedNothingToRevert: number | undefined;
+  if (selection.candidates.length > 0 && opts.shas === undefined) {
+    const filesBySha = await readFilesForCommits(repo, opts.maxCommits, baseSha);
+    throwIfAborted(signal);
+    const matchers = {
+      isTest: makeTestFileMatcher(opts.extraTestPatterns),
+      isNonCode: makeNonCodeMatcher(opts.extraNonCodePatterns),
+    };
+    const keep = selection.candidates.filter(
+      (c) => selectFiles(filesBySha.get(c.sha) ?? [], matchers).source.length > 0,
+    );
+    if (keep.length < selection.candidates.length) {
+      skippedNothingToRevert = selection.candidates.length - keep.length;
+      selection.candidates = keep;
+    }
+  }
   emit({ phase: "scan", commitsScanned: commits.length, candidates: selection.candidates.length });
 
   const noTests = !explicitTestCommand && !(await hasTestSuite(repo, baseSha));
@@ -145,6 +173,11 @@ export async function resurrect(
     rejected: [] as UnverifiedReport["rejected"],
     llmErrors: [] as UnverifiedReport["llmErrors"],
   };
+  if (skippedNothingToRevert !== undefined) {
+    base.warnings.push(
+      `${skippedNothingToRevert} candidate(s) skipped: nothing to revert (only test or non-code files changed)`,
+    );
+  }
   const phase = (
     rejectedCount: number,
     llmErrorCount: number,
@@ -156,6 +189,7 @@ export async function resurrect(
     llmErrors: llmErrorCount,
     unchecked: uncheckedCount,
     staleCleaned,
+    ...(skippedNothingToRevert !== undefined ? { skippedNothingToRevert } : {}),
   });
 
   // Host-chosen fixes are validated right after the scan, before any worktree
@@ -302,6 +336,12 @@ export async function resurrect(
       emit({ phase: "summon", state: "done", index, total: fixes.length, sha: fix.sha, label: entry.label });
       base.entries.push(entry);
     }
+    // Step 6: Test context for every Escaped soul (two git calls in total); step 7: Suggested
+    // tests when asked. Neither can fail the run or change a label.
+    await addTestContexts(repo, baseSha, base, opts, apiKey, signal);
+    if (opts.suggestTests) {
+      await addSuggestedTests(base, opts, deps, apiKey, signal);
+    }
   }
 
   const report = await verifyAndTotal(
@@ -321,6 +361,72 @@ export async function resurrect(
   // The completion listener may itself cancel the run.
   throwIfAborted(signal);
   return report;
+}
+
+/** Attach Test context to each Escaped entry. A failure adds one warning; an abort propagates. */
+async function addTestContexts(
+  repo: string,
+  baseSha: string,
+  base: { entries: SummonEntry[]; warnings: string[]; options: ResolvedOptions },
+  opts: ResolvedOptions,
+  apiKey: string | undefined,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  try {
+    const contexts = await buildTestContexts(repo, baseSha, base.entries, {
+      testCommand: base.options.testCommand,
+      excerptChars: opts.excerptChars,
+      extraTestPatterns: opts.extraTestPatterns,
+      ...(apiKey !== undefined ? { apiKey } : {}),
+      ...(signal !== undefined ? { signal } : {}),
+    });
+    for (const entry of base.entries) {
+      const context = contexts.get(entry.sha);
+      if (context !== undefined) entry.testContext = context;
+    }
+  } catch (error) {
+    throwIfAborted(signal);
+    if (error instanceof HadesAbortError) throw error;
+    base.warnings.push(
+      redact(`Test context could not be built: ${error instanceof Error ? error.message : String(error)}`, apiKey),
+    );
+  }
+}
+
+/** Ask the LLM for a Suggested test per Escaped soul; stored on the entries, never on disk. */
+async function addSuggestedTests(
+  base: { entries: SummonEntry[]; warnings: string[] },
+  opts: ResolvedOptions,
+  deps: ResurrectDeps,
+  apiKey: string | undefined,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  // A client of its own, so the designed 60 s limit applies instead of the 30 s default of the
+  // confirmation client. An injected client (tests, host) is used as it is.
+  let client: LlmClient | undefined;
+  const choice = chooseLlm(deps, process.env, signal, SUGGEST_TEST_TIMEOUT_MS);
+  if (choice.kind === "llm") client = choice.client;
+  else if (choice.warning !== undefined) base.warnings.push(redact(choice.warning, apiKey));
+  if (client === undefined) {
+    base.warnings.push(
+      "Suggested tests need HADES_LLM_* or an injected LLM; the host AI can write them from testContext",
+    );
+    return;
+  }
+  const contexts = base.entries.flatMap((e) => (e.testContext !== undefined ? [e.testContext] : []));
+  if (contexts.length === 0) return;
+  const result = await suggestTests(client, contexts, {
+    maxTestSuggestions: opts.maxTestSuggestions,
+    extraTestPatterns: opts.extraTestPatterns,
+    ...(apiKey !== undefined ? { apiKey } : {}),
+    ...(signal !== undefined ? { signal } : {}),
+  });
+  throwIfAborted(signal);
+  for (const entry of base.entries) {
+    const test = result.tests.get(entry.sha);
+    if (test !== undefined) entry.suggestedTest = test;
+  }
+  base.warnings.push(...result.warnings);
 }
 
 function planInfo(plan: DepsPlan): { method: DepsPlan["method"]; workspace: boolean } {

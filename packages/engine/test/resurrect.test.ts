@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { HadesConfigError } from "../src/errors.js";
+import { gitCallCount } from "../src/git/exec.js";
 import { LlmNetworkError } from "../src/llm/client.js";
 import type { LlmClient } from "../src/llm/types.js";
 import { resurrect } from "../src/resurrect.js";
@@ -356,5 +357,78 @@ describe("resurrect without an LLM", () => {
       else process.env["HADES_LLM_API_KEY"] = previous;
       restoreLlmEnv(saved);
     }
+  });
+});
+
+describe("resurrect nothing-to-revert candidates", () => {
+  const skippedHistory = (): CommitSpec[] => [
+    ...history("").slice(0, 2),
+    { message: "fix: docs typo", files: { "README.md": "# docs\n" } },
+    { message: "fix: test only", files: { "src/a.test.js": "test('a');\n" } },
+  ];
+  const warningText = "2 candidate(s) skipped: nothing to revert (only test or non-code files changed)";
+
+  it("rules path: skips them before the rules filter and before limit", async () => {
+    const r = repo(skippedHistory());
+    const report = await resurrect(r.dir, { ...opts, limit: 1 }, { llm: null });
+    expect(report.confirmation).toBe("rules");
+    // Without the skip, limit 1 would be spent on the newest docs or test-only fix.
+    expect(report.entries.map((e) => e.message)).toEqual(["fix: a"]);
+    expect(report.totals.skippedNothingToRevert).toBe(2);
+    expect(report.warnings.filter((w) => w.includes("nothing to revert"))).toEqual([warningText]);
+    expect(report.totals.lost).toBe(0);
+    expect(report.totals.unchecked).toBe(0);
+  });
+
+  it("LLM path: the fake LLM never receives them", async () => {
+    const r = repo(skippedHistory());
+    const llm = byMessage();
+    const report = await resurrect(r.dir, opts, { llm });
+    expect(report.totals.skippedNothingToRevert).toBe(2);
+    expect(report.warnings).toContain(warningText);
+    for (const call of llm.calls) {
+      expect(call.user).not.toContain("fix: docs typo");
+      expect(call.user).not.toContain("fix: test only");
+      expect(call.user).not.toContain(r.shas[2]!);
+      expect(call.user).not.toContain(r.shas[3]!);
+    }
+    expect(llm.calls).toHaveLength(1);
+    expect(report.entries.map((e) => e.message)).toEqual(["fix: a"]);
+  });
+
+  it("adds no warning and no total when nothing is skipped", async () => {
+    const r = repo(history(""));
+    const report = await resurrect(r.dir, opts, { llm: byMessage() });
+    expect(report.totals.skippedNothingToRevert).toBeUndefined();
+    expect(report.warnings.some((w) => w.includes("nothing to revert"))).toBe(false);
+  });
+
+  it("host SHAs are still summoned and labelled lost", async () => {
+    const r = repo(skippedHistory());
+    const llm = byMessage();
+    const report = await resurrect(r.dir, { ...opts, shas: [r.shas[2]!] }, { llm });
+    expect(llm.calls).toHaveLength(0);
+    expect(report.entries).toHaveLength(1);
+    expect(report.entries[0]).toMatchObject({ label: "lost", lostReason: "no source files to revert" });
+    expect(report.totals.skippedNothingToRevert).toBeUndefined();
+    expect(report.warnings.some((w) => w.includes("nothing to revert"))).toBe(false);
+  });
+
+  it("costs one git call in total, however many commits are skipped", async () => {
+    const countCalls = async (commits: CommitSpec[]): Promise<number> => {
+      const r = repo(commits);
+      const before = gitCallCount();
+      await resurrect(r.dir, { ...opts, testCommand: "node check.mjs" }, { llm: null });
+      return gitCallCount() - before;
+    };
+    const base = skippedHistory().slice(0, 3);
+    const few = await countCalls(base);
+    const many = await countCalls([
+      ...base,
+      { message: "fix: docs again", files: { "README.md": "# more\n" } },
+      { message: "fix: docs more", files: { "README.md": "# most\n" } },
+      { message: "fix: more tests", files: { "src/b.test.js": "test('b');\n" } },
+    ]);
+    expect(many).toBe(few);
   });
 });

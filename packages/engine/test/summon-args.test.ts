@@ -16,6 +16,15 @@ describe("parseSummonArgs", () => {
     });
   });
 
+  it("parses --suggest-tests as a flag and leaves it absent otherwise", () => {
+    expect(parseSummonArgs([repo, "--suggest-tests"])).toEqual({ ok: true, repo, suggestTests: true });
+    expect(parseSummonArgs([repo, "--limit", "2", "--suggest-tests", "--timeout", "5"])).toEqual({
+      ok: true, repo, limit: 2, timeoutMs: 5000, suggestTests: true,
+    });
+    const r = parseSummonArgs([repo]);
+    expect(r.ok && r.suggestTests).toBeUndefined();
+    expect(parseSummonArgs([repo, "--suggest-tests=yes"]).ok).toBe(false);
+  });
   it("leaves absent options undefined", () => {
     const r = parseSummonArgs([repo]);
     expect(r).toEqual({ ok: true, repo });

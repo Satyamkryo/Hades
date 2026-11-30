@@ -2,14 +2,15 @@ import { createHash } from "node:crypto";
 import type { HistoryCommit } from "../ask/types.js";
 import type { Echo } from "../ask/types.js";
 import type { HistoryCache } from "../cache/store.js";
-import type { CommitContext } from "../github/context.js";
-import type { GithubTarget } from "../github/remote.js";
+import type { CommitContext } from "../hosts/context.js";
+import type { GitHost } from "../hosts/types.js";
 import { closingIssueNumbers } from "../history/closing-issues.js";
 import { createOpenAiCompatibleClient } from "../llm/client.js";
 import { readLlmEnv } from "../llm/env.js";
 import type { LlmClient } from "../llm/types.js";
 import { ECHO_LLM_TIMEOUT_MS, ECHO_PROMPT_VERSION, llmEcho } from "./llm-echo.js";
 import { RULE_ORDER_VERSION, ruleOrderEcho, type RuleEchoMeta } from "./rule-order.js";
+import { runWithConcurrency } from "../util/pool.js";
 import { collectSources, type Source } from "./sources.js";
 
 /** At most this many LLM calls run at once; the cap keeps cost per Question small. */
@@ -27,27 +28,10 @@ export interface BuildEchoesDeps {
   env?: NodeJS.ProcessEnv;
 }
 
-/**
- * Small promise pool: at most `limit` tasks in flight, results by index, so
- * concurrency never changes the output order.
- */
-export async function runWithConcurrency<T>(
-  tasks: (() => Promise<T>)[],
-  limit: number,
-): Promise<T[]> {
-  const results = new Array<T>(tasks.length);
-  let next = 0;
-  const workers = Array.from({ length: Math.min(limit, tasks.length) }, async () => {
-    while (next < tasks.length) {
-      const index = next;
-      next += 1;
-      results[index] = (await tasks[index]!()) as T;
-    }
-  });
-  await Promise.all(workers);
-  return results;
+/** The host part of the echo cache key: where the sources came from. */
+export function hostScope(host: GitHost | undefined): string {
+  return host === undefined ? "local" : `${host.host}/${host.project}`;
 }
-
 /** Cache key: everything the echo depends on, so any change recomputes it. */
 export function echoInputKey(params: {
   sha: string;
@@ -55,6 +39,8 @@ export function echoInputKey(params: {
   diff: string;
   llm: string;
   meta: RuleEchoMeta;
+  /** `<host>/<project>` of the repo's host, or `local`. */
+  scope: string;
 }): string {
   const canonical = JSON.stringify({
     sha: params.sha,
@@ -68,18 +54,13 @@ export function echoInputKey(params: {
     diff: params.diff,
     llm: params.llm,
     meta: params.meta,
+    scope: params.scope,
     prompt: ECHO_PROMPT_VERSION,
     rules: RULE_ORDER_VERSION,
   });
   return createHash("sha256").update(canonical).digest("hex");
 }
 
-function commitUrl(target: GithubTarget | undefined, sha: string): string | undefined {
-  if (target === undefined) {
-    return undefined;
-  }
-  return `https://github.com/${target.owner}/${target.repo}/commit/${sha}`;
-}
 
 /**
  * Build one echo per commit (same order): cached echoes are reused, the
@@ -89,7 +70,7 @@ function commitUrl(target: GithubTarget | undefined, sha: string): string | unde
  */
 export async function buildEchoes(
   items: EchoBuildItem[],
-  target: GithubTarget | undefined,
+  host: GitHost | undefined,
   cache: HistoryCache,
   deps: BuildEchoesDeps,
   opts: { maxLlmChecks: number },
@@ -122,12 +103,12 @@ export async function buildEchoes(
   }
 
   const prepared = items.map((item) => {
-    const sources = collectSources(item.commit, item.context, target);
+    const sources = collectSources(item.commit, item.context, host);
     const pr = item.context?.pr;
     const meta: RuleEchoMeta = {
       prNumber: pr?.number,
       issueNumbers: closingIssueNumbers(`${item.commit.message}\n${pr?.body ?? ""}`),
-      url: pr?.url ?? commitUrl(target, item.commit.sha),
+      url: pr?.url ?? host?.commitUrl(item.commit.sha),
     };
     const key = echoInputKey({
       sha: item.commit.sha,
@@ -135,6 +116,7 @@ export async function buildEchoes(
       diff: item.commit.diff,
       llm: modelId,
       meta,
+      scope: hostScope(host),
     });
     return { item, sources, meta, key, cached: cache.getEcho(item.commit.sha, key) };
   });

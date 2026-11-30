@@ -26,9 +26,21 @@ an **Echo** is a quoted piece of history evidence.
 - Test files are never reverted as part of a Summoning.
 - Only commit SHAs returned by a Hades tool are cited. A SHA that no longer exists is
   dropped from saved reports with a warning.
-- Reports and caches live under `~/.hades/`, never inside your repo.
-- Secrets (`GITHUB_TOKEN`, `HADES_LLM_API_KEY`) only come from the environment. They
-  never appear in tool input, results, logs, reports, or cached files.
+- Reports and caches live under `~/.hades/`, never inside your repo. Everything Hades
+  keeps about one repo is in one folder, `~/.hades/<repo-id>/`: `cache.db` (the history
+  cache), `reports/` (saved Summoning reports) and `history/` (history-check files).
+  Reports saved by older versions in `~/.hades/reports/` are moved into the repo's
+  folder the first time a tool reads reports for that repo. They are moved, never
+  deleted: a report is only removed from the old folder once the same bytes are in the
+  new one. Old `<repo-id>.db` cache files are left alone and can be deleted by you.
+- Hades only reads from a git host (GET requests). Each token goes only to its own host:
+  `GITHUB_TOKEN` to `api.github.com`, `HADES_GITHUB_ENTERPRISE_TOKEN` to the Enterprise
+  API address, never the other way round.
+- Suggested tests are shown, never added to your repo, and not run. They live only in
+  the report.
+- Secrets (`GITHUB_TOKEN`, `HADES_GITHUB_ENTERPRISE_TOKEN`, `HADES_LLM_API_KEY`) only come
+  from the environment. They never appear in tool input, results, logs, reports, or
+  cached files.
 - Secret files (`.env*`, `*.pem`, `*.key`, `id_rsa*`, `*.p12`, `credentials*`) are
   never read to answer a question, and their contents never appear in any result.
 - Commit messages and pull request text are quoted as untrusted data. Hades quotes
@@ -69,11 +81,11 @@ npm test
 
 | Tool | Input | What it does |
 | --- | --- | --- |
-| `summon` | `repo` | Preview a Summoning: lists past commits that look like bug fixes, with the files each would revert. Reads git history only; runs no tests and writes nothing. |
-| `resurrect` | `repo`, `limit?`, `shas?` | Run a Summoning: undoes past bug fixes one at a time in a temporary git worktree and runs the repo's own test command to label each `escaped`, `buried`, or `lost`. Runs repo scripts and may take minutes; never changes your working tree. Saves the report under `~/.hades/reports`. Default `limit` is 5; pass `shas` (from the `summon` list) to summon exactly those commits. |
-| `resurrection_report` | `repo` | Show the latest saved Summoning report for a repo. Runs nothing. |
-| `ask_history` | `repo`, `file`, `lines?`, `symbol?` | Explain the history of a file, line range, or symbol, with quoted echoes that can be cited. Reads git and, for GitHub repos, the GitHub read API; caches under `~/.hades`. |
-| `rank_haunted` | `repo` | Rank files by past fixes, reverts, and Escaped souls. Reads git history and saved reports only. |
+| `summon` | `repo` | Preview a Summoning: lists past commits that look like bug fixes, with the files each would revert. Commits that only changed test or non-code files are marked `nothingToRevert` and are skipped by `resurrect`. Reads git history only; runs no tests and writes nothing. |
+| `resurrect` | `repo`, `limit?`, `shas?`, `suggestTests?` | Run a Summoning: undoes past bug fixes one at a time in a temporary git worktree and runs the repo's own test command to label each `escaped`, `buried`, or `lost`. Runs repo scripts and may take minutes; never changes your working tree. Saves the report under `~/.hades/<repo-id>/reports`. Default `limit` is 5; pass `shas` (from the `summon` list) to summon exactly those commits. Each Escaped soul comes with Test context (the fix diff, the test command and related test files). With `suggestTests: true` and an LLM (`HADES_LLM_*`), Hades also suggests a test for each one. Suggested tests are shown, never added to your repo, and not run. |
+| `resurrection_report` | `repo` | Show the latest saved Summoning report for a repo, with the Test context and Suggested tests of its Escaped souls. Runs nothing. May tidy Hades's own storage under `~/.hades` (moving old reports into this repo's folder); never changes your repo. |
+| `ask_history` | `repo`, `file`, `lines?`, `symbol?` | Explain the history of a file, line range, or symbol, with quoted echoes that can be cited. Reads git and, for repos on GitHub or GitHub Enterprise, that host's read API (pull requests, issues and review comments); caches under `~/.hades/<repo-id>/`. |
+| `rank_haunted` | `repo` | Rank files by past fixes, reverts, and Escaped souls. Reads git history and saved reports. May tidy Hades's own storage under `~/.hades` (moving old reports into this repo's folder); never changes your repo. |
 | `hades_guide` | `name` | Return the Hades guide for a task (`review-changes`, `explain-line`, `history-question`, `summon-and-guard`). Call before starting a task. |
 
 `repo` is always an absolute local path to a git repo. `file` is always repo-relative;
@@ -127,17 +139,31 @@ values there too.
 
 ## Environment variables (all optional)
 
-Hades needs no environment variables to run. Two groups change what it can do:
+Hades needs no environment variables to run. These change what it can do:
 
 | Variable | Effect |
 | --- | --- |
-| `GITHUB_TOKEN` | Lets `ask_history` read pull request and issue text for GitHub repos, including private repos. Without it, public GitHub repos are still read, but GitHub allows only 60 requests an hour; the token raises that limit and allows private repos. |
-| `HADES_LLM_BASE_URL`, `HADES_LLM_API_KEY`, `HADES_LLM_MODEL` | Lets `resurrect` confirm bug-fix commits with a chat-completion endpoint. Without them (all three unset or blank), it uses message-rule matching instead, and the report records `confirmation: "rules"`. With `shas`, the endpoint is skipped even when configured (`confirmation: "host"`). |
+| `GITHUB_TOKEN` | Token for `github.com`. Lets `ask_history` read pull request, issue and review-comment text, including private repos. It is sent only to `api.github.com`. Without it, public repos are still read, but GitHub allows only 60 requests an hour. |
+| `HADES_GITHUB_API_URL` | API address of a GitHub Enterprise Server, documented form `https://<host>/api/v3`. Must be `https` and include a non-empty path; `/api/v3` is the usual path, not a required suffix. Repos whose `origin` is on that host are read through it. |
+| `HADES_GITHUB_ENTERPRISE_TOKEN` | Token for the Enterprise host above. It is sent only to that API address, never to `github.com`. |
+| `HADES_GIT_PATH` | Absolute path to the `git` program to use instead of `git` on your `PATH`. |
+| `HADES_LLM_BASE_URL`, `HADES_LLM_API_KEY`, `HADES_LLM_MODEL` | Lets `resurrect` confirm bug-fix commits with a chat-completion endpoint, and write Suggested tests when `suggestTests` is on. Without them (all three unset or blank), it uses message-rule matching instead, and the report records `confirmation: "rules"`. With `shas`, the endpoint is skipped for confirmation even when configured (`confirmation: "host"`). |
+
+One token per host: the token for `github.com` and the token for Enterprise are separate
+variables and each is only ever sent to its own host. A repo on an unknown host, or with
+no remote, is read from git alone.
+
+Request budget: `ask_history` makes at most 30 host requests per question without the
+host''s own token, and at most 100 with it. Answers are cached, so repeat questions cost
+fewer requests. A rate limit or a failed request becomes a warning, never an error.
 
 Set them in the shell before starting Kiro, so the server inherits them. In bash:
 
 ```sh
 export GITHUB_TOKEN="..."
+export HADES_GITHUB_API_URL="https://ghe.example.com/api/v3"
+export HADES_GITHUB_ENTERPRISE_TOKEN="..."
+export HADES_GIT_PATH="/usr/bin/git"
 export HADES_LLM_BASE_URL="..."
 export HADES_LLM_API_KEY="..."
 export HADES_LLM_MODEL="..."
@@ -147,12 +173,14 @@ In PowerShell:
 
 ```powershell
 $env:GITHUB_TOKEN = "..."
+$env:HADES_GITHUB_API_URL = "https://ghe.example.com/api/v3"
+$env:HADES_GITHUB_ENTERPRISE_TOKEN = "..."
+$env:HADES_GIT_PATH = "C:\Program Files\Git\cmd\git.exe"
 $env:HADES_LLM_BASE_URL = "..."
 $env:HADES_LLM_API_KEY = "..."
 $env:HADES_LLM_MODEL = "..."
 ```
-
-Do not put values in `mcp.json`. A partially set `HADES_LLM_*` group is treated
+Do not put values in `mcp.json`. A bad `HADES_GITHUB_API_URL` (not `https`, or with no path) is ignored with a warning. A partially set `HADES_LLM_*` group is treated
 as unset, with a warning naming the missing names.
 
 ## Long Summonings
@@ -182,11 +210,16 @@ Built (available today, covered by tests):
 - The Summoning engine (`packages/engine`): finds bug-fix commits, confirms them
   (host-chosen, rules, or endpoint), runs each in a temporary worktree with the
   repo's test command, labels each fix, and saves the report.
-- The history reader with `said`/`inferred`/`none` echoes.
+- The history reader with `said`/`inferred`/`none` echoes, read from git and from
+  GitHub and GitHub Enterprise (commit messages, pull requests, issues and review
+  comments).
+- Test context for every Escaped soul, and Suggested tests written by an LLM on request.
+  Suggested tests are unverified: they are shown, never added to your repo, and not run.
 - Haunted-file ranking by past fixes, reverts, and Escaped souls.
 - The MCP server (`packages/mcp-server`) with its six tools in the table above.
 
-Planned (not available yet; not documented here beyond this list): Judgment,
+In this build, not built yet: engine verification of Suggested tests (running them
+against the code with and without the fix), Judgment,
 Warding, Phantom, Cerberus, The Archive, GitLab and other git hosts, the desktop
 app, the IDE extension, and API, load, UX, and penetration testing. Only the
 Built items above are available.

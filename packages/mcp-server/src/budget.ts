@@ -1,4 +1,11 @@
-import { omitSecretHunks, type HistoryAnswer, type HistoryCommit, type UnderworldReport } from "@hades/engine";
+import {
+  omitSecretHunks,
+  type HistoryAnswer,
+  type HistoryCommit,
+  type SuggestedTest,
+  type TestContext,
+  type UnderworldReport,
+} from "@hades/engine";
 import { redactDeep } from "./redact.js";
 
 export const EXCERPT_MAX_CHARS = 2048;
@@ -187,6 +194,10 @@ export interface ShapedReportEntry {
   runs?: number;
   truncated?: boolean;
   excerptOmitted?: boolean;
+  /** Escaped entries only. `fixDiff` is capped at 2 KB; `fixDiffTruncated` says when. */
+  testContext?: TestContext;
+  /** Escaped entries only. `code` is replaced by "" and `codeOmitted` set when over budget. */
+  suggestedTest?: SuggestedTest & { codeOmitted?: boolean };
 }
 
 export type ShapedUnguarded = UnderworldReport["unguarded"][number] & { filesOmitted?: number };
@@ -203,6 +214,16 @@ export interface ShapedReport {
   note?: string;
 }
 
+/** Test context for the tool result: the fix diff is head-capped at 2 KB, the message is short. */
+function shapeTestContext(context: TestContext): TestContext {
+  const capped = capHead(context.fixDiff);
+  return {
+    ...context,
+    message: cutChars(firstLine(context.message), SHORT_TEXT_MAX_CHARS),
+    fixDiff: capped.text,
+    fixDiffTruncated: context.fixDiffTruncated || capped.truncated,
+  };
+}
 function shortenEntry(entry: ShapedReportEntry): ShapedReportEntry {
   const extraFiles = entry.filesReverted.length - FILES_MAX;
   return {
@@ -212,6 +233,23 @@ function shortenEntry(entry: ShapedReportEntry): ShapedReportEntry {
     ...(entry.lostReason !== undefined ? { lostReason: cutChars(entry.lostReason, REASON_MAX_CHARS) } : {}),
     filesReverted: entry.filesReverted.slice(0, FILES_MAX),
     ...(extraFiles > 0 ? { filesRevertedOmitted: extraFiles } : {}),
+    ...(entry.testContext !== undefined
+      ? {
+          testContext: {
+            ...entry.testContext,
+            filesReverted: entry.testContext.filesReverted.slice(0, FILES_MAX),
+            relatedTests: entry.testContext.relatedTests.slice(0, FILES_MAX),
+          },
+        }
+      : {}),
+    ...(entry.suggestedTest !== undefined
+      ? {
+          suggestedTest: {
+            ...entry.suggestedTest,
+            explanation: cutChars(entry.suggestedTest.explanation, REASON_MAX_CHARS),
+          },
+        }
+      : {}),
   };
 }
 
@@ -256,6 +294,8 @@ export function shapeReport(
       durationMs: entry.durationMs,
       ...(entry.runs !== undefined ? { runs: entry.runs } : {}),
       ...(capped.truncated ? { truncated: true as const } : {}),
+      ...(entry.testContext !== undefined ? { testContext: shapeTestContext(entry.testContext) } : {}),
+      ...(entry.suggestedTest !== undefined ? { suggestedTest: { ...entry.suggestedTest } } : {}),
     };
   });
   const shaped: ShapedReport = {
@@ -279,6 +319,21 @@ export function shapeReport(
   const limit = RESULT_MAX_BYTES - REPORT_RESERVE_BYTES;
   const over = (): boolean => jsonBytes(shaped) > limit;
 
+  // First step when over budget: the report file holds the full test code, so drop it here.
+  let codeOmitted = 0;
+  while (over()) {
+    let removed = false;
+    for (let i = shaped.entries.length - 1; i >= 0; i--) {
+      const test = shaped.entries[i]!.suggestedTest;
+      if (test !== undefined && test.codeOmitted !== true) {
+        shaped.entries[i] = { ...shaped.entries[i]!, suggestedTest: { ...test, code: "", codeOmitted: true } };
+        codeOmitted += 1;
+        removed = true;
+        break;
+      }
+    }
+    if (!removed) break;
+  }
   let omitted = 0;
   while (over()) {
     let removed = false;
@@ -313,6 +368,7 @@ export function shapeReport(
   }
 
   const parts: string[] = [];
+  if (codeOmitted > 0) parts.push(`${codeOmitted} suggested test codes omitted`);
   if (omitted > 0) parts.push(`${omitted} more excerpts`);
   if (shortened) parts.push("long fields shortened");
   if (entriesOmitted > 0) parts.push(`${entriesOmitted} entries omitted`);

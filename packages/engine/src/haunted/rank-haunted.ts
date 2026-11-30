@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import type { HauntedFile, HauntedReport } from "../ask/types.js";
+import { defaultHadesHome } from "../home/layout.js";
 import { HadesConfigError } from "../errors.js";
 import { existingCommits } from "../git/verify-shas.js";
 import { validateRepo } from "../repo/validate.js";
@@ -40,7 +39,7 @@ export async function rankHaunted(
   options: RankHauntedOptions = {},
   deps: HauntedDeps = {},
 ): Promise<HauntedReport> {
-  const hadesHome = deps.hadesHome ?? join(homedir(), ".hades");
+  const hadesHome = deps.hadesHome ?? defaultHadesHome();
   const parsed = rankHauntedSchema.safeParse(options);
   if (!parsed.success) {
     const detail = parsed.error.issues

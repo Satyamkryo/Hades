@@ -62,7 +62,7 @@ const outputSchema = z.object({
   commits: z.array(commitSchema),
   echoes: z.array(echoSchema),
   blame: z.array(blameSchema),
-  github: z.object({ mode: z.string() }).passthrough(),
+  host: z.object({ mode: z.string() }).passthrough(),
   warnings: z.array(z.string()),
   truncated: z.object({ commits: z.number(), blameRanges: z.number().optional(), note: z.string() }).optional(),
 });
@@ -75,7 +75,7 @@ export function registerAskHistory(server: McpServer, deps: ServerDeps): void {
   defineTool(server, {
     name: "ask_history",
     description:
-      "Explain the history of a file, line range or symbol with cited echoes. Reads git and, for GitHub repos, the GitHub API; caches under ~/.hades.",
+      "Explain the history of a file, line range or symbol with cited echoes. Reads git and, for repos on GitHub or GitHub Enterprise, that host's API (read only); caches under ~/.hades.",
     input: inputSchema,
     output: outputSchema,
     annotations: { readOnlyHint: true, openWorldHint: true },
@@ -92,7 +92,7 @@ export function registerAskHistory(server: McpServer, deps: ServerDeps): void {
           ...(ctx.deps.hadesHome !== undefined ? { hadesHome: ctx.deps.hadesHome } : {}),
           env: ctx.deps.env ?? process.env,
           ...(ctx.deps.llm !== undefined ? { llm: ctx.deps.llm } : {}),
-          ...(ctx.deps.github !== undefined ? { github: ctx.deps.github } : {}),
+          ...(ctx.deps.host !== undefined ? { host: ctx.deps.host } : {}),
         },
       );
       const shaped = shapeHistory(answer, secrets(ctx.deps.env ?? process.env));
@@ -116,7 +116,7 @@ export function registerAskHistory(server: McpServer, deps: ServerDeps): void {
           text: echo.text,
         })),
         blame: shaped.blame.map((range) => ({ start: range.start, end: range.end, sha: range.sha })),
-        github: shaped.github,
+        host: shaped.host,
         warnings: shaped.warnings,
         ...(shaped.truncated !== undefined ? { truncated: shaped.truncated } : {}),
       };

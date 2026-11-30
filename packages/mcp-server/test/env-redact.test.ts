@@ -22,6 +22,18 @@ describe("cleanEnv", () => {
     expect(env["OTHER"]).toBe("${HADES_LLM_API_KEY}");
   });
 
+  it("watches the Enterprise token, API URL and git path", () => {
+    const env: NodeJS.ProcessEnv = {
+      HADES_GITHUB_ENTERPRISE_TOKEN: "${HADES_GITHUB_ENTERPRISE_TOKEN}",
+      HADES_GITHUB_API_URL: "${HADES_GITHUB_API_URL}",
+      HADES_GIT_PATH: "${HADES_GIT_PATH}",
+    };
+    expect(cleanEnv(env).sort()).toEqual(["HADES_GITHUB_API_URL", "HADES_GITHUB_ENTERPRISE_TOKEN", "HADES_GIT_PATH"]);
+    expect(env["HADES_GIT_PATH"]).toBeUndefined();
+    const real: NodeJS.ProcessEnv = { HADES_GITHUB_API_URL: "https://ghe.example/api/v3", HADES_GIT_PATH: "/usr/bin/git" };
+    expect(cleanEnv(real)).toEqual([]);
+    expect(real["HADES_GIT_PATH"]).toBe("/usr/bin/git");
+  });
   it("ignores blank and missing values", () => {
     const env: NodeJS.ProcessEnv = { HADES_LLM_API_KEY: "", HADES_LLM_MODEL: " ${X} " };
     expect(cleanEnv(env)).toEqual([]);
@@ -34,6 +46,18 @@ describe("secrets", () => {
     expect(secrets({ GITHUB_TOKEN: "t", HADES_LLM_API_KEY: "k" })).toEqual(["t", "k"]);
     expect(secrets({ GITHUB_TOKEN: "", HADES_LLM_API_KEY: undefined })).toEqual([]);
     expect(secrets({})).toEqual([]);
+  });
+  it("adds the Enterprise token, but not the API URL or the git path", () => {
+    expect(
+      secrets({
+        GITHUB_TOKEN: "t",
+        HADES_GITHUB_ENTERPRISE_TOKEN: "ghe",
+        HADES_LLM_API_KEY: "k",
+        HADES_GITHUB_API_URL: "https://ghe.example/api/v3",
+        HADES_GIT_PATH: "/usr/bin/git",
+      }),
+    ).toEqual(["t", "ghe", "k"]);
+    expect(secrets({ HADES_GITHUB_ENTERPRISE_TOKEN: "" })).toEqual([]);
   });
 });
 

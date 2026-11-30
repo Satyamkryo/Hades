@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { answer, createFakeLlm } from "../../engine/test/helpers/fake-llm.js";
 import { git, makeRepo, type CommitSpec, type TestRepo } from "../../engine/test/helpers/repo.js";
+import { repoId } from "../../engine/src/cache/repo-id.js";
 import { LlmHttpError, LlmNetworkError } from "../../engine/src/llm/client.js";
 import { isPidDead } from "../../engine/src/summon/stale.js";
 import { currentProcessOwnerIdentity, hadesLockReason } from "../../engine/src/summon/owner-identity.js";
@@ -578,6 +579,111 @@ describe("resurrect edge cases", () => {
       } catch {
         // Already removed by the run.
       }
+    }
+  });
+});
+
+describe("resurrect suggested tests", () => {
+  /** Confirms "fix:" commits by message; answers a test request (nonce-marked prompt) with a test. */
+  const suggestingLlm = () =>
+    createFakeLlm((user) =>
+      user.includes("<<<DATA-")
+        ? JSON.stringify({
+            path: "test/b.regression.test.js",
+            code: "test('b', () => {});\n",
+            explanation: "Fails while b holds the bug marker.",
+          })
+        : user.includes("fix: ")
+          ? answer(true, "it fixes a bug")
+          : answer(false, "not a fix"),
+    );
+
+  it("returns Test context, a suggested test, the reminder line and the per-repo report path", async () => {
+    const r = smallBugRepo();
+    const home = tempDir("hades-home-");
+    const fixB = r.shas[2]!;
+    const { result, data, text, close } = await callResurrect(
+      { hadesHome: home, llm: suggestingLlm() },
+      { repo: r.dir, shas: [fixB], suggestTests: true },
+    );
+    try {
+      expect(result.isError).toBeFalsy();
+      const entry = data.entries[0] as ResurrectData["entries"][number] & {
+        testContext?: { sha: string; testCommand: string; fixDiff: string };
+        suggestedTest?: { path: string; added: boolean; verification: string; code: string };
+      };
+      expect(entry.label).toBe("escaped");
+      expect(entry.testContext).toMatchObject({ sha: fixB });
+      expect(entry.testContext!.fixDiff).toContain("src/b.js");
+      expect(entry.suggestedTest).toMatchObject({
+        path: "test/b.regression.test.js",
+        added: false,
+        verification: "not-run",
+      });
+      expect(text).toContain("suggested test: test/b.regression.test.js");
+      expect(text).toContain("Hades shows suggested tests; it never adds them to your repo.");
+      // New layout: <home>/<repo-id>/reports/<file>.json
+      const reportPath = data.reportPath as string;
+      expect(path.basename(path.dirname(reportPath))).toBe("reports");
+      expect(path.basename(path.dirname(path.dirname(reportPath)))).toBe(repoId(r.dir));
+      // Nothing was added to the repo.
+      expect(git(r.dir, "status", "--porcelain").trim()).toBe("");
+      expect(existsSync(path.join(r.dir, "test", "b.regression.test.js"))).toBe(false);
+    } finally {
+      await close();
+    }
+  });
+
+  it("without suggestTests: Test context only, no reminder line", async () => {
+    const r = smallBugRepo();
+    const home = tempDir("hades-home-");
+    const { data, text, close } = await callResurrect(
+      { hadesHome: home, llm: suggestingLlm() },
+      { repo: r.dir, shas: [r.shas[2]!] },
+    );
+    try {
+      const entry = data.entries[0] as { testContext?: unknown; suggestedTest?: unknown };
+      expect(entry.testContext).toBeDefined();
+      expect(entry.suggestedTest).toBeUndefined();
+      expect(text).not.toContain("never adds them");
+    } finally {
+      await close();
+    }
+  });
+
+  it("shows the reminder line when suggestTests is on, even without an LLM", async () => {
+    const r = messageModeRepo();
+    const home = tempDir("hades-home-");
+    const { text, close } = await callResurrect(
+      { hadesHome: home, llm: null },
+      { repo: r.dir, suggestTests: true },
+    );
+    try {
+      expect(text.split("\n").length).toBeLessThanOrEqual(16);
+      expect(text).toContain("Hades shows suggested tests; it never adds them to your repo.");
+    } finally {
+      await close();
+    }
+  });
+
+  it("describes the new report location and that suggested tests are only shown", async () => {
+    const { client, close } = await connect({});
+    try {
+      const tools = (await client.listTools()).tools;
+      const desc = (name: string) => tools.find((t) => t.name === name)!.description!;
+      expect(desc("resurrect")).toContain("~/.hades/<repo-id>/reports");
+      expect(desc("resurrect")).not.toContain("~/.hades/reports");
+      expect(desc("resurrect")).toContain("never added to your repo");
+      for (const name of ["rank_haunted", "resurrection_report"]) {
+        expect(desc(name)).toContain("tidy Hades's own storage under ~/.hades");
+        expect(desc(name)).toContain("never changes the repo");
+      }
+      expect(desc("ask_history")).toContain("GitHub Enterprise");
+      for (const tool of tools) expect(tool.description).not.toMatch(/gitlab/i);
+      const schema = tools.find((t) => t.name === "resurrect")!.inputSchema as { properties: Record<string, unknown> };
+      expect(Object.keys(schema.properties)).toContain("suggestTests");
+    } finally {
+      await close();
     }
   });
 });

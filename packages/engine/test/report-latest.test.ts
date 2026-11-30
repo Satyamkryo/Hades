@@ -1,8 +1,9 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveOptions } from "../src/config.js";
+import { reportsDir as reportsDirFor } from "../src/home/layout.js";
 import { rankHaunted } from "../src/haunted/rank-haunted.js";
 import { readLatestReport, saveReport } from "../src/report/store.js";
 import type { UnderworldReport } from "../src/report/types.js";
@@ -49,7 +50,7 @@ function fakeReport(repoDir: string, baseSha: string, over: Partial<UnderworldRe
 
 describe("readLatestReport", () => {
   // Every public function takes the same `hadesHome`: the Hades home folder
-  // itself. Reports live in `<hadesHome>/reports/`.
+  // itself. Reports live in `<hadesHome>/<repo-id>/reports/`.
   it("reports found false when there is no reports dir", async () => {
     const repo = makeRepo([{ message: "init", files: { "a.txt": "1\n" } }]);
     repos.push(repo);
@@ -139,6 +140,9 @@ describe("readLatestReport", () => {
       // Before this spec resurrect always required an LLM.
       expect(latest.report.confirmation).toBe("llm");
       expect(latest.name).toBe("old.json");
+      // The legacy report is still read, and was moved into this repo's folder.
+      expect(path.dirname(latest.path)).toBe(reportsDirFor(hadesHome, repo.dir));
+      expect(existsSync(path.join(reportsDir, "old.json"))).toBe(false);
       expect(typeof latest.savedAt).toBe("string");
       expect(latest.ageMs).toBeGreaterThanOrEqual(0);
     }

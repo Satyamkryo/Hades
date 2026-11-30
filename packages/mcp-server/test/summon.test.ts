@@ -75,6 +75,32 @@ describe("summon", () => {
     }
   });
 
+  it("marks fixes with nothing to revert in the data and the summary", async () => {
+    const repo = makeRepo([
+      { message: "init", files: { "src/a.ts": "export const a = 1;\n", "README.md": "# a\n" } },
+      { message: "fix crash in a", files: { "src/a.ts": "export const a = 2;\n" } },
+      { message: "fix the docs typo", files: { "README.md": "# a fixed\n" } },
+    ]);
+    repos.push(repo);
+    const home = tempDir("hades-home-");
+    const { client, close } = await connect({ hadesHome: home });
+    try {
+      const result = await client.callTool({ name: "summon", arguments: { repo: repo.dir } });
+      expect(result.isError).toBeFalsy();
+      const data = result.structuredContent as {
+        candidates: Array<{ message: string; nothingToRevert: boolean; wouldRevert: string[] }>;
+      };
+      const byMessage = new Map(data.candidates.map((c) => [c.message, c]));
+      expect(byMessage.get("fix crash in a")).toMatchObject({ nothingToRevert: false, wouldRevert: ["src/a.ts"] });
+      expect(byMessage.get("fix the docs typo")).toMatchObject({ nothingToRevert: true, wouldRevert: [] });
+      const text = (result.content as Array<{ text: string }>)[0]!.text;
+      expect(text).toContain("[nothing to revert]");
+      expect(text).toContain("[revert: src/a.ts]");
+      expect(text).not.toContain("[revert: none]");
+    } finally {
+      await close();
+    }
+  });
   it("returns an empty list for an empty repo", async () => {
     const repo = makeRepo([]);
     repos.push(repo);

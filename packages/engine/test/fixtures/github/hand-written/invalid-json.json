@@ -1,0 +1,16 @@
+{
+  "project": "octo/lib",
+  "description": "200 with a body that is not JSON",
+  "call": "commitPulls",
+  "arg": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "exchanges": [
+    {
+      "path": "/repos/octo/lib/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/pulls",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html"
+      },
+      "bodyText": "<html>not json</html>"
+    }
+  ]
+}

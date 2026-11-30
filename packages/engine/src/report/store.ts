@@ -1,10 +1,11 @@
 import { realpathSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import { canonicalRoot } from "../cache/repo-id.js";
+import { defaultHadesHome, legacyReportsDir, reportsDir as repoReportsDir } from "../home/layout.js";
+import { migrateLegacyReports } from "../home/migrate.js";
 import { existingCommits } from "../git/verify-shas.js";
 import { validateRepo } from "../repo/validate.js";
 import type { CommitNote, SummonEntry, SummonLabel, UnderworldReport, UnguardedFix } from "./types.js";
@@ -36,7 +37,7 @@ function canonicalExistingPath(value: string): string {
 }
 
 /**
- * Build `<hadesHome>/reports/<name>-<short sha>-<timestamp>.json`.
+ * Build `<hadesHome>/<repo-id>/reports/<name>-<short sha>-<timestamp>.json`.
  * `hadesHome` is the Hades home folder itself (`~/.hades`).
  * Throws if the resulting path would be inside the target repo.
  */
@@ -44,11 +45,11 @@ export function reportPath(
   repo: string,
   baseSha: string,
   now: Date = new Date(),
-  hadesHome: string = path.join(homedir(), ".hades"),
+  hadesHome: string = defaultHadesHome(),
 ): string {
   const name = path.basename(repo).replace(/[^A-Za-z0-9._-]/g, "_") || "repo";
   const stamp = now.toISOString().replace(/[:.]/g, "-");
-  const file = path.resolve(hadesHome, "reports", `${name}-${baseSha.slice(0, 7) || "empty"}-${stamp}.json`);
+  const file = path.resolve(repoReportsDir(hadesHome, repo), `${name}-${baseSha.slice(0, 7) || "empty"}-${stamp}.json`);
   if (isInside(canonicalExistingPath(repo), canonicalExistingPath(file))) {
     throw new Error(`Refusing to write the report inside the target repo: ${file}`);
   }
@@ -59,13 +60,13 @@ export function reportPath(
  * Save a full report atomically: write to a temp file in the same directory,
  * then rename, so a reader never sees a partial file. Returns the report path.
  * `hadesHome` is the Hades home folder itself (`~/.hades`); the report is
- * written to `<hadesHome>/reports/`.
+ * written to `<hadesHome>/<repo-id>/reports/`.
  */
 export async function saveReport(
   report: UnderworldReport,
   opts: { hadesHome?: string; now?: Date } = {},
 ): Promise<string> {
-  const hadesHome = opts.hadesHome ?? path.join(homedir(), ".hades");
+  const hadesHome = opts.hadesHome ?? defaultHadesHome();
   const file = reportPath(report.repo, report.baseSha, opts.now ?? new Date(), hadesHome);
   await mkdir(path.dirname(file), { recursive: true });
   // A random suffix per save keeps concurrent saves in one process from sharing a temp file;
@@ -99,10 +100,22 @@ export interface NewestReport<T> {
   data: T;
 }
 
+/** True when both files can be read and hold the same bytes. */
+async function sameBytes(a: string, b: string): Promise<boolean> {
+  try {
+    const [x, y] = await Promise.all([readFile(a), readFile(b)]);
+    return x.equals(y);
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Find the newest summoning report for a repo in `<hadesHome>/reports/`.
- * Read-only: only `readdir`, `stat` and `readFile` are used, so directory and
- * file mtimes are left unchanged.
+ * Find the newest summoning report for a repo in `<hadesHome>/<repo-id>/reports/` and
+ * in the old shared folder `<hadesHome>/reports/` (a same-name copy is dropped only when
+ * its bytes are identical; different bytes keep both). Legacy reports for this repo are moved first by `migrateLegacyReports`.
+ * Never changes a report's bytes or mtime; the only file operations are the legacy moves
+ * in `migrateLegacyReports`.
  *
  * - Newest 50 `*.json` files by mtime are considered.
  * - Reports whose `repo` does not normalise to `repoRoot` are ignored.
@@ -113,36 +126,49 @@ export async function findNewestReport<T extends { repo: string }>(
   hadesHome: string,
   schema: z.ZodType<T>,
 ): Promise<{ report?: NewestReport<T>; warnings: string[] }> {
-  const warnings: string[] = [];
-  const reportsDir = path.join(hadesHome, "reports");
-
-  let names: string[];
+  const warnings: string[] = [...(await migrateLegacyReports(hadesHome, repoRoot))];
+  const folders: string[] = [];
   try {
-    names = await readdir(reportsDir);
-  } catch (error) {
-    // No reports dir yet: no report, no warning.
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
-      return { warnings };
-    }
-    warnings.push(
-      `skipped summoning reports: cannot list ${reportsDir}: ${(error as Error).message}`,
-    );
-    return { warnings };
+    folders.push(repoReportsDir(hadesHome, repoRoot));
+  } catch {
+    // The repo path does not exist, so it has no Repo folder.
   }
-
-  const jsonNames = names.filter((n) => n.endsWith(".json"));
-  if (jsonNames.length === 0) {
-    return { warnings };
-  }
-
-  const withMtime: { name: string; mtimeMs: number }[] = [];
-  for (const name of jsonNames) {
+  folders.push(legacyReportsDir(hadesHome));
+  const withMtime: { name: string; mtimeMs: number; dir: string }[] = [];
+  // Name → folder of the copy already listed (the Repo folder comes first).
+  const seen = new Map<string, string>();
+  for (const [index, dir] of folders.entries()) {
+    let names: string[];
     try {
-      const st = await stat(path.join(reportsDir, name));
-      withMtime.push({ name, mtimeMs: st.mtimeMs });
+      names = await readdir(dir);
     } catch (error) {
-      warnings.push(`skipped summoning report ${name}: ${(error as Error).message}`);
+      // No folder yet: no reports, no warning. A legacy listing error was already
+      // reported by the migration.
+      const code = (error as NodeJS.ErrnoException)?.code;
+      if (code !== "ENOENT" && !(index === folders.length - 1)) {
+        warnings.push(`skipped summoning reports: cannot list ${dir}: ${(error as Error).message}`);
+      }
+      continue;
     }
+    for (const name of names.filter((n) => n.endsWith(".json"))) {
+      const earlier = seen.get(name);
+      if (earlier !== undefined) {
+        // Only an identical copy is a duplicate; a different report with the same name
+        // (left in the legacy folder by a migration conflict) is still listed.
+        if (await sameBytes(path.join(earlier, name), path.join(dir, name))) continue;
+      } else {
+        seen.set(name, dir);
+      }
+      try {
+        const st = await stat(path.join(dir, name));
+        withMtime.push({ name, mtimeMs: st.mtimeMs, dir });
+      } catch (error) {
+        warnings.push(`skipped summoning report ${name}: ${(error as Error).message}`);
+      }
+    }
+  }
+  if (withMtime.length === 0) {
+    return { warnings };
   }
   withMtime.sort((a, b) => b.mtimeMs - a.mtimeMs);
   const newest = withMtime.slice(0, 50);
@@ -150,10 +176,10 @@ export async function findNewestReport<T extends { repo: string }>(
   const wanted = safeCanonical(repoRoot);
   let report: NewestReport<T> | undefined;
 
-  for (const { name, mtimeMs } of newest) {
+  for (const { name, mtimeMs, dir } of newest) {
     let text: string;
     try {
-      text = await readFile(path.join(reportsDir, name), "utf8");
+      text = await readFile(path.join(dir, name), "utf8");
     } catch (error) {
       warnings.push(`skipped summoning report ${name}: ${(error as Error).message}`);
       continue;
@@ -174,7 +200,7 @@ export async function findNewestReport<T extends { repo: string }>(
       continue;
     }
     if (safeCanonical(parsed.data.repo) === wanted) {
-      report = { name, path: path.join(reportsDir, name), mtimeMs, data: parsed.data };
+      report = { name, path: path.join(dir, name), mtimeMs, data: parsed.data };
     }
   }
 
@@ -206,6 +232,7 @@ const latestReportSchema = z
         rejectedByLlm: z.number(),
         llmErrors: z.number(),
         unchecked: z.number(),
+        skippedNothingToRevert: z.number().optional(),
         staleCleaned: z.number(),
         processed: z.number(),
         escaped: z.number(),
@@ -245,7 +272,7 @@ export async function readLatestReport(
   repo: string,
   deps: { hadesHome?: string } = {},
 ): Promise<LatestReport> {
-  const hadesHome = deps.hadesHome ?? path.join(homedir(), ".hades");
+  const hadesHome = deps.hadesHome ?? defaultHadesHome();
   const validated = await validateRepo(repo);
   const { report: newest, warnings } = await findNewestReport(
     validated.repo,

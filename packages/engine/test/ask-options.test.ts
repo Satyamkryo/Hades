@@ -7,23 +7,24 @@ describe("resolveAskOptions", () => {
     expect(resolveAskOptions({})).toEqual({
       maxCommits: 50,
       excerptChars: 4000,
-      maxGithubRequests: 30,
-      githubTimeoutMs: 10_000,
-      githubTtlMs: 86_400_000,
+      maxHostRequests: undefined,
+      hostTimeoutMs: 10_000,
+      hostTtlMs: 86_400_000,
       maxLlmChecks: 5,
     });
+    expect(resolveAskOptions({}).maxHostRequests).toBeUndefined();
   });
 
   it("keeps valid lines, symbol and quota values", () => {
     const resolved = resolveAskOptions({
       lines: [10, 20],
       symbol: "myFunction",
-      maxGithubRequests: 0,
+      maxHostRequests: 0,
       maxLlmChecks: 0,
     });
     expect(resolved.lines).toEqual([10, 20]);
     expect(resolved.symbol).toBe("myFunction");
-    expect(resolved.maxGithubRequests).toBe(0);
+    expect(resolved.maxHostRequests).toBe(0);
     expect(resolved.maxLlmChecks).toBe(0);
   });
 
@@ -31,6 +32,15 @@ describe("resolveAskOptions", () => {
     expect(() => resolveAskOptions({ nope: 1 } as never)).toThrow(HadesConfigError);
   });
 
+  it("takes explicit host values, including a large budget", () => {
+    const resolved = resolveAskOptions({ maxHostRequests: 500, hostTimeoutMs: 2000, hostTtlMs: 5000 });
+    expect(resolved).toMatchObject({ maxHostRequests: 500, hostTimeoutMs: 2000, hostTtlMs: 5000 });
+  });
+  it("rejects the old github option names", () => {
+    for (const old of [{ maxGithubRequests: 30 }, { githubTimeoutMs: 1000 }, { githubTtlMs: 1000 }]) {
+      expect(() => resolveAskOptions(old as never)).toThrow(HadesConfigError);
+    }
+  });
   it("rejects bad lines", () => {
     expect(() => resolveAskOptions({ lines: [20, 10] })).toThrow(HadesConfigError);
     expect(() => resolveAskOptions({ lines: [0, 10] })).toThrow(HadesConfigError);
@@ -50,8 +60,8 @@ describe("resolveAskOptions", () => {
   it("rejects non-positive quotas", () => {
     expect(() => resolveAskOptions({ maxCommits: 0 })).toThrow(HadesConfigError);
     expect(() => resolveAskOptions({ excerptChars: -1 })).toThrow(HadesConfigError);
-    expect(() => resolveAskOptions({ maxGithubRequests: -1 })).toThrow(HadesConfigError);
-    expect(() => resolveAskOptions({ githubTimeoutMs: 0 })).toThrow(HadesConfigError);
+    expect(() => resolveAskOptions({ maxHostRequests: -1 })).toThrow(HadesConfigError);
+    expect(() => resolveAskOptions({ hostTimeoutMs: 0 })).toThrow(HadesConfigError);
     expect(() => resolveAskOptions({ maxLlmChecks: -1 })).toThrow(HadesConfigError);
   });
 });

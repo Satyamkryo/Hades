@@ -29,6 +29,34 @@ export interface SummonEntry {
   /** 1 + reruns performed (1 when reruns are disabled). */
   runs: number;
   cleanupWarning?: string;
+  /** Escaped entries only: what a test for this fix needs to know. Never contains test output. */
+  testContext?: TestContext;
+  /** Escaped entries only, when written. Shown in the report, never added to the Repo. */
+  suggestedTest?: SuggestedTest;
+}
+/** Facts about one Escaped soul that a test author needs. Untrusted data from the repo. */
+export interface TestContext {
+  sha: string;
+  /** Commit message (untrusted). */
+  message: string;
+  filesReverted: string[];
+  /** Fix diff of the reverted files only, Secret-file hunks omitted, at most `excerptChars`. */
+  fixDiff: string;
+  fixDiffTruncated: boolean;
+  /** From the redacted options. */
+  testCommand: string;
+  /** Existing Test files related to the reverted files, at most 5. */
+  relatedTests: string[];
+}
+/** A test written by the LLM for an Escaped soul. Stored in the report only. */
+export interface SuggestedTest {
+  /** Repo-relative path the test would have. */
+  path: string;
+  code: string;
+  explanation: string;
+  added: false;
+  verification: "not-run";
+  verificationReason?: string;
 }
 
 /** Confirmed fix in a repo with no test suite. */
@@ -57,6 +85,8 @@ export interface ReportTotals {
   unchecked: number;
   /** 0 until optional stale cleanup exists. */
   staleCleaned: number;
+  /** Candidates left out because only test or non-code files changed; absent in older reports. */
+  skippedNothingToRevert?: number;
   // Derived from entries.
   processed: number;
   escaped: number;

@@ -15,10 +15,22 @@ describe("resolveOptions", () => {
       alwaysInstall: false,
       excerptChars: 4000,
       rerunOnFail: 0,
+      suggestTests: false,
+      maxTestSuggestions: 5,
     });
   });
 
-  it("keeps provided values", () => {
+  it("validates suggestTests and maxTestSuggestions (1-50)", () => {
+    expect(resolveOptions({ suggestTests: true, maxTestSuggestions: 50 })).toMatchObject({
+      suggestTests: true,
+      maxTestSuggestions: 50,
+    });
+    expect(resolveOptions({ maxTestSuggestions: 1 }).maxTestSuggestions).toBe(1);
+    for (const bad of [0, 51, 1.5, -1]) {
+      expect(() => resolveOptions({ maxTestSuggestions: bad })).toThrow(HadesConfigError);
+    }
+    expect(() => resolveOptions({ suggestTests: "yes" as unknown as boolean })).toThrow(HadesConfigError);
+  });  it("keeps provided values", () => {
     const o = resolveOptions({ limit: 3, testCommand: "node check.mjs", rerunOnFail: 3 });
     expect(o.limit).toBe(3);
     expect(o.testCommand).toBe("node check.mjs");
