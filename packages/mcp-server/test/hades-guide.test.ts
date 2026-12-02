@@ -37,6 +37,19 @@ function skillsWith(names: string[]): string {
 }
 
 describe("hades_guide", () => {
+  it("returns the judgment guide from the repo skills folder", async () => {
+    const { client, close } = await connect({ skillsDir: path.resolve(pkgDir, "..", "..", "skills") });
+    try {
+      const result = await client.callTool({ name: "hades_guide", arguments: { name: "judgment" } });
+      const data = result.structuredContent as { available: boolean; text: string; known: string[] };
+      expect(data.available).toBe(true);
+      expect(data.known).toEqual(["judgment", "explain-line", "history-question", "summon-and-guard"]);
+      expect(data.text).toContain("submit_omens");
+      expect(data.text).toContain("Known gap");
+    } finally {
+      await close();
+    }
+  });
   it("returns the file for each known name", async () => {
     const skillsDir = skillsWith([...KNOWN_GUIDES]);
     const { client, close } = await connect({ skillsDir });
@@ -54,7 +67,7 @@ describe("hades_guide", () => {
   });
 
   it("reports a known name without a file as unavailable", async () => {
-    const skillsDir = skillsWith(["review-changes"]);
+    const skillsDir = skillsWith(["judgment"]);
     const { client, close } = await connect({ skillsDir });
     try {
       const result = await client.callTool({

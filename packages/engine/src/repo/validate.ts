@@ -8,6 +8,8 @@ export interface ValidatedRepo {
   repo: string;
   /** HEAD commit, or undefined for an empty repo (no commits yet). */
   baseSha: string | undefined;
+  /** True when the repo has a shallow boundary (`--is-shallow-repository`). */
+  shallow: boolean;
 }
 
 const MIN_GIT: [number, number] = [2, 30];
@@ -51,15 +53,17 @@ export async function validateRepo(repoPath: string): Promise<ValidatedRepo> {
     throw new HadesConfigError(`Repo path does not exist: ${repoPath}`);
   }
 
-  // One call for both answers: the toplevel, then the object format (--show-object-format, git >= 2.29).
-  const top = await runGit(real, ["rev-parse", "--show-toplevel", "--show-object-format"], {
+  // One call for all three answers: the toplevel, the object format
+  // (--show-object-format, git >= 2.29) and whether the repo is shallow.
+  const top = await runGit(real, ["rev-parse", "--show-toplevel", "--show-object-format", "--is-shallow-repository"], {
     allowFail: true,
   });
   if (top.code !== 0) {
     throw new HadesConfigError(`Not a git repository: ${repoPath}`);
   }
   // git prints forward slashes on Windows; realpath normalises both sides.
-  const [toplevel = "", objectFormat = ""] = top.stdout.split(/\r?\n/).map((s) => s.trim());
+  const [toplevel = "", objectFormat = "", shallowMarker = ""] = top.stdout.split(/\r?\n/).map((s) => s.trim());
+  const shallow = shallowMarker === "true";
   const [a, b] = await Promise.all([normalize(toplevel), normalize(real)]);
   if (a !== b) {
     throw new HadesConfigError(
@@ -79,11 +83,11 @@ export async function validateRepo(repoPath: string): Promise<ValidatedRepo> {
     allowFail: true,
   });
   if (head.code === 0) {
-    return { repo: real, baseSha: head.stdout.trim() };
+    return { repo: real, baseSha: head.stdout.trim(), shallow };
   }
   // Exit 1 with --quiet means "no such commit": an empty repo.
   if (head.code === 1) {
-    return { repo: real, baseSha: undefined };
+    return { repo: real, baseSha: undefined, shallow };
   }
   throw new GitError("git rev-parse --verify HEAD", head.code, head.stderr);
 }

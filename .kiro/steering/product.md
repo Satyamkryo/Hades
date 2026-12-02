@@ -5,16 +5,17 @@ through MCP and as a desktop app, reviews pull requests on GitHub (github.com an
 Server), and works on local repos with no git host. It reviews, scans and tests code and
 suggests fixes ("omens"). It NEVER modifies the user's code.
 
-Status: built today are Summoning and the history tools (`summon`, `resurrect`,
-`resurrection_report`, `ask_history`, `rank_haunted`, `hades_guide`) through the MCP server.
-In this build, not built yet: Judgment, Warding, the desktop app, Phantom, Cerberus (GitHub
+Status: built today are Judgment, Summoning and the history tools (`summon`, `resurrect`,
+`resurrection_report`, `ask_history`, `rank_haunted`, `hades_guide`, `judge`,
+`submit_omens`, `judgment_report`) through the MCP server.
+In this build, not built yet: Warding, the desktop app, Phantom, Cerberus (GitHub
 only) and The Archive. Later: GitLab, Bitbucket, Azure DevOps, the IDE extension, and API,
 load, UX and penetration testing. User-facing text never describes an unbuilt feature as
 available.
 
 Features:
-- Judgment (review, in this build, not built yet): uncommitted, committed (not pushed), pushed commits, pull/merge
-  requests. Suggested fixes are shown as diffs, never applied.
+- Judgment (review, built): uncommitted, staged, commit, range, branch, unpushed, pushed
+  commits, pull requests. Suggested fixes are shown as diffs, never applied.
 - Summoning (built): undo past bug fixes in a temporary git worktree and run the repo's tests, to
   prove which old bugs the current tests would miss. Results: "escaped soul" (tests miss
   it), "buried" (tests catch it), "lost" (could not decide).

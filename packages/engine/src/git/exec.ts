@@ -1,5 +1,8 @@
 import { execFile, type ChildProcess } from "node:child_process";
-import { GitError, HadesAbortError } from "../errors.js";
+import os from "node:os";
+import path from "node:path";
+import { GitError, HadesAbortError, HadesConfigError } from "../errors.js";
+import { canonicalForComparison, isInside } from "../home/inside.js";
 import { gitBinary } from "./binary.js";
 
 export interface GitResult {
@@ -15,6 +18,35 @@ export interface RunGitOptions {
   input?: string;
   /** Abort the git child process. Aborts reject with HadesAbortError. */
   signal?: AbortSignal;
+  /**
+   * Run git on this copy of the index (sets `GIT_INDEX_FILE` for this one child, after the
+   * inherited override variables are stripped). Refused with a HadesConfigError unless the path
+   * resolves to a place inside the OS temp directory under a `hades-judgment-index-*` folder, so
+   * it can never point at a repo's own index or any other file.
+   */
+  indexFile?: string;
+}
+
+/** Folder name prefix of the private index copies made for a Judgment (`review/git-read.ts`). */
+export const INDEX_COPY_PREFIX = "hades-judgment-index-";
+
+/**
+ * Check an `indexFile` and return its absolute path. Links and `..` are resolved and case is
+ * folded on Windows before the comparison, so a link or a look-alike path cannot get through.
+ */
+function checkedIndexFile(file: string): string {
+  const refuse = (): HadesConfigError =>
+    new HadesConfigError(
+      `indexFile must be a file inside a ${INDEX_COPY_PREFIX}* folder in the OS temp directory`,
+    );
+  if (typeof file !== "string" || !path.isAbsolute(file)) throw refuse();
+  const tmp = canonicalForComparison(os.tmpdir());
+  const target = canonicalForComparison(file);
+  if (!isInside(tmp, target)) throw refuse();
+  const parts = path.relative(tmp, target).split(path.sep);
+  // `<tmp>/hades-judgment-index-*/<something>`: the file is below the folder, not the folder.
+  if (parts.length < 2 || !parts[0]!.startsWith(INDEX_COPY_PREFIX)) throw refuse();
+  return path.resolve(file);
 }
 
 const REPOSITORY_ENV_OVERRIDES = new Set([
@@ -85,6 +117,15 @@ function rejectAfterExit(child: ChildProcess, reject: () => void): void {
  * English output for parsing.
  */
 export function runGit(cwd: string, args: string[], opts: RunGitOptions = {}): Promise<GitResult> {
+  // Refused before anything runs; a refused call is not counted as a git call.
+  let indexFile: string | undefined;
+  if (opts.indexFile !== undefined) {
+    try {
+      indexFile = checkedIndexFile(opts.indexFile);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
   gitCalls += 1;
   if (opts.signal?.aborted) return Promise.reject(new HadesAbortError());
   let binary: string;
@@ -102,7 +143,10 @@ export function runGit(cwd: string, args: string[], opts: RunGitOptions = {}): P
         cwd,
         maxBuffer: 64 * 1024 * 1024,
         windowsHide: true,
-        env: gitEnvironment(),
+        env:
+          indexFile === undefined
+            ? gitEnvironment()
+            : { ...gitEnvironment(), GIT_INDEX_FILE: indexFile },
         ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
       },
       (error, stdout, stderr) => {

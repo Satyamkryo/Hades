@@ -252,4 +252,48 @@ describe("secrets", () => {
     expect(Object.values(childEnv).join("\n")).not.toContain(TOKEN);
     expect(Object.values(childEnv).join("\n")).not.toContain(API_KEY);
   });
+
+  it("keeps a token out of Judgment errors, results and progress messages", async () => {
+    process.env["GITHUB_TOKEN"] = TOKEN;
+    process.env["HADES_LLM_API_KEY"] = API_KEY;
+    const home = tempDir("hades-home-");
+    const badRepo = path.join(tmpdir(), `no-such-${TOKEN}-repo`);
+    // Non-vacuous: the engine error really contains the token.
+    await expect(validateRepo(badRepo)).rejects.toThrow(TOKEN);
+    const { client, close } = await connect({ hadesHome: home, host: null, llm: null });
+    try {
+      const judged = await client.callTool({ name: "judge", arguments: { repo: badRepo, target: { kind: "uncommitted" } } });
+      expect(judged.isError).toBe(true);
+      const reported = await client.callTool({ name: "judgment_report", arguments: { repo: badRepo } });
+      expect(reported.isError).toBe(true);
+      for (const result of [judged, reported]) {
+        expect(JSON.stringify(result)).not.toContain(TOKEN);
+        expect(JSON.stringify(result)).toContain("***");
+      }
+      // A real Judgment of a Repo whose path holds the token: nothing the Server sends holds it.
+      const r = tokenRepo();
+      writeFileSync(path.join(r.dir, "src", "a.js"), "v2\n");
+      const messages: string[] = [];
+      const page = await client.callTool(
+        { name: "judge", arguments: { repo: r.dir, target: { kind: "uncommitted" } } },
+        undefined,
+        { onprogress: (p: { message?: unknown }) => {
+          if (typeof p.message === "string") messages.push(p.message);
+        } },
+      );
+      expect(page.isError).toBeFalsy();
+      expect(messages.length).toBeGreaterThan(0);
+      const { judgmentId } = page.structuredContent as { judgmentId: string };
+      const submitted = await client.callTool({
+        name: "submit_omens",
+        arguments: { judgmentId, omens: [{ file: "src/a.js", lines: [1, 1], severity: "nitpick", title: `t ${API_KEY}`, explanation: `e ${TOKEN}` }] },
+      });
+      const report = await client.callTool({ name: "judgment_report", arguments: { repo: r.dir } });
+      const blob = JSON.stringify([page, submitted, report, messages]);
+      expect(blob).not.toContain(TOKEN);
+      expect(blob).not.toContain(API_KEY);
+    } finally {
+      await close();
+    }
+  });
 });
