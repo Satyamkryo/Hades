@@ -9,14 +9,14 @@ function describe(error: unknown): string {
 
 async function main(): Promise<void> {
   cleanEnv(process.env);
-  const { server, slot } = createHadesServer({ env: process.env });
+  const { server, slot, judgmentSlots } = createHadesServer({ env: process.env });
 
   let shuttingDown = false;
   async function shutdown(reason: string): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     log("info", `shutting down: ${reason}`);
-    await slot.abortAll(reason);
+    await Promise.all([slot.abortAll(reason), judgmentSlots.abortAll(reason)]);
     process.exit(0);
   }
 

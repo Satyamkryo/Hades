@@ -22,6 +22,8 @@ export interface GatherContextResult {
   byCommit: Map<string, CommitContext>;
   requests: number;
   rateLimited: boolean;
+  /** When the rate limit ends (ISO time), set whenever `rateLimited` is true. */
+  resetAt?: string;
   warnings: string[];
 }
 
@@ -357,5 +359,11 @@ export async function gatherContext(
     });
     if (text !== undefined) warnings.push(text);
   }
-  return { byCommit, requests, rateLimited, warnings };
+  return {
+    byCommit,
+    requests,
+    rateLimited,
+    ...(rateLimited && rateLimitReset !== undefined ? { resetAt: rateLimitReset } : {}),
+    warnings,
+  };
 }

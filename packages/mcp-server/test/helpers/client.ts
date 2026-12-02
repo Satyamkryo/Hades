@@ -6,9 +6,10 @@ import { createHadesServer, type ServerDeps } from "../../src/server.js";
 export async function connect(deps: Partial<ServerDeps> = {}): Promise<{
   client: Client;
   slot: import("../../src/run-slot.js").RunSlot;
+  judgmentSlots: import("../../src/judgment-slot.js").JudgmentSlots;
   close: () => Promise<void>;
 }> {
-  const { server, slot } = createHadesServer(deps);
+  const { server, slot, judgmentSlots } = createHadesServer(deps);
   const client = new Client({ name: "hades-test-client", version: "0.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
@@ -16,6 +17,7 @@ export async function connect(deps: Partial<ServerDeps> = {}): Promise<{
   return {
     client,
     slot,
+    judgmentSlots,
     close: async () => {
       await client.close();
       await server.close();

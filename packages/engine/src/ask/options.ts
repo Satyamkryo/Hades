@@ -3,6 +3,12 @@ import { z } from "zod";
 import { HadesConfigError } from "../errors.js";
 
 export interface AskHistoryOptions {
+  /**
+   * Read history as of this commit instead of HEAD: a full 40-character lower-case SHA. Log,
+   * blame and symbol reads start there, cache keys use it as they use HEAD, and the answer's
+   * `headSha` is this commit.
+   */
+  at?: string;
   lines?: [number, number];
   symbol?: string;
   maxCommits?: number;
@@ -15,6 +21,7 @@ export interface AskHistoryOptions {
 }
 
 export interface ResolvedAskOptions {
+  at?: string;
   lines?: [number, number];
   symbol?: string;
   maxCommits: number;
@@ -32,6 +39,10 @@ const nonNegativeInt = z.number().int().min(0);
 
 const askOptionsSchema = z
   .object({
+    at: z
+      .string()
+      .regex(/^[0-9a-f]{40}$/, { message: "at must be a full 40-character lower-case commit SHA" })
+      .optional(),
     lines: z
       .tuple([positiveInt, positiveInt])
       .refine(([start, end]) => start <= end, {

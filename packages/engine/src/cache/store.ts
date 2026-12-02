@@ -1,8 +1,9 @@
 import Database from "better-sqlite3";
-import { mkdirSync, realpathSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Echo } from "../ask/types.js";
 import { NullHistoryCache } from "./null-store.js";
+import { canonicalForComparison, isInside } from "../home/inside.js";
 import { cachePath } from "../home/layout.js";
 import { canonicalRoot } from "./repo-id.js";
 
@@ -247,38 +248,6 @@ export class SqliteHistoryCache implements HistoryCache {
       }
     }
   }
-}
-
-function foldCase(value: string): string {
-  return process.platform === "win32" ? value.toLowerCase() : value;
-}
-
-/** Like `canonicalExistingPath` in scripts: resolve what exists, keep the rest. */
-function canonicalForComparison(value: string): string {
-  const absolute = path.resolve(value);
-  const missing: string[] = [];
-  let current = absolute;
-  while (true) {
-    try {
-      let resolved = realpathSync.native(current);
-      for (let i = missing.length - 1; i >= 0; i--) {
-        resolved = path.join(resolved, missing[i]!);
-      }
-      return foldCase(resolved);
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) {
-        return foldCase(absolute);
-      }
-      missing.push(path.basename(current));
-      current = parent;
-    }
-  }
-}
-
-function isInside(parent: string, child: string): boolean {
-  const rel = path.relative(parent, child);
-  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
 /**

@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { GitError } from "../src/errors.js";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { GitError, HadesConfigError } from "../src/errors.js";
 import { gitCallCount, gitEnvironment, runGit } from "../src/git/exec.js";
+import { registerTemp } from "../src/summon/temp-registry.js";
 import { makeRepo } from "./helpers/repo.js";
 
 describe("runGit", () => {
@@ -119,6 +123,113 @@ describe("runGit", () => {
     const before = gitCallCount();
     await runGit(process.cwd(), ["--version"]);
     expect(gitCallCount()).toBe(before + 1);
+  });
+});
+
+describe("runGit indexFile", () => {
+  const made: string[] = [];
+
+  /** A new temp folder; `registerTemp` makes the global leak check cover it. */
+  function tempFolder(prefix: string): string {
+    const dir = mkdtempSync(path.join(tmpdir(), prefix));
+    registerTemp(dir);
+    made.push(dir);
+    return dir;
+  }
+
+  afterEach(() => {
+    while (made.length > 0) rmSync(made.pop() as string, { recursive: true, force: true });
+  });
+
+  /** `git rev-parse --git-path index` prints the index git will use; it honours GIT_INDEX_FILE. */
+  async function indexSeenByGit(cwd: string, indexFile?: string): Promise<string> {
+    const r = await runGit(cwd, ["rev-parse", "--git-path", "index"], indexFile ? { indexFile } : {});
+    return r.stdout.trim().replace(/\\/g, "/").toLowerCase();
+  }
+
+  function norm(p: string): string {
+    return p.replace(/\\/g, "/").toLowerCase();
+  }
+
+  it("never lets an inherited GIT_INDEX_FILE reach git", async () => {
+    const repo = makeRepo([{ message: "init", files: { "a.txt": "a" } }]);
+    const previous = process.env.GIT_INDEX_FILE;
+    process.env.GIT_INDEX_FILE = path.join(tmpdir(), "inherited-index");
+    try {
+      const seen = await indexSeenByGit(repo.dir);
+      expect(seen.endsWith(".git/index")).toBe(true);
+      expect(seen).not.toContain("inherited-index");
+    } finally {
+      if (previous === undefined) delete process.env.GIT_INDEX_FILE;
+      else process.env.GIT_INDEX_FILE = previous;
+      repo.cleanup();
+    }
+  });
+
+  it("passes indexFile to git for a file in a hades-judgment-index-* folder", async () => {
+    const repo = makeRepo([{ message: "init", files: { "a.txt": "a" } }]);
+    try {
+      const folder = tempFolder("hades-judgment-index-");
+      const file = path.join(folder, "index");
+      expect(await indexSeenByGit(repo.dir, file)).toBe(norm(file));
+      const nested = path.join(folder, "sub", "index");
+      expect(await indexSeenByGit(repo.dir, nested)).toBe(norm(nested));
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  it("refuses everything else with a HadesConfigError, starting no process and counting no call", async () => {
+    const repo = makeRepo([{ message: "init", files: { "a.txt": "a" } }]);
+    try {
+      const good = tempFolder("hades-judgment-index-");
+      const other = tempFolder("hades-other-");
+      const outside = tempFolder("hades-outside-");
+      writeFileSync(path.join(outside, "index"), "x");
+      const refused: Record<string, string> = {
+        "the Repo's own index": path.join(repo.dir, ".git", "index"),
+        "a temp folder with another name": path.join(other, "index"),
+        "a look-alike name without the trailing dash": path.join(tmpdir(), "hades-judgment-index", "index"),
+        "the folder itself": good,
+        "a file directly in the temp directory": path.join(tmpdir(), "hades-judgment-index-file"),
+        "a .. path that leaves the folder": path.join(good, "..", "index"),
+        "a .. path that leaves the temp directory": path.join(good, "..", "..", "index"),
+        "a relative path": "index",
+        "an empty path": "",
+      };
+      const before = gitCallCount();
+      for (const [label, indexFile] of Object.entries(refused)) {
+        const error = await runGit(repo.dir, ["--version"], { indexFile }).catch((e) => e);
+        expect(error, label).toBeInstanceOf(HadesConfigError);
+      }
+      expect(gitCallCount()).toBe(before);
+
+      // A link inside the folder that points out of it, and a prefixed folder that is itself a
+      // link to somewhere else. Skipped when links cannot be made.
+      const linkInside = path.join(good, "linkdir");
+      const linkFolder = path.join(tmpdir(), `hades-judgment-index-link-${path.basename(good)}`);
+      for (const [label, link] of [
+        ["a link inside the folder pointing outside", linkInside],
+        ["a prefixed folder that is a link", linkFolder],
+      ] as const) {
+        try {
+          symlinkSync(outside, link, "junction");
+        } catch {
+          continue;
+        }
+        made.push(link);
+        const error = await runGit(repo.dir, ["--version"], {
+          indexFile: path.join(link, "index"),
+        }).catch((e) => e);
+        expect(error, label).toBeInstanceOf(HadesConfigError);
+        rmSync(link, { recursive: true, force: true });
+        made.pop();
+      }
+      mkdirSync(path.join(good, "after"), { recursive: true }); // the folders are still usable
+      expect(gitCallCount()).toBe(before);
+    } finally {
+      repo.cleanup();
+    }
   });
 });
 

@@ -182,7 +182,7 @@ describe.skipIf(!hasDist)("stdio entry point", () => {
       };
       const byName = new Map(listed.tools.map((tool) => [tool.name, tool.annotations ?? {}]));
       expect([...byName.keys()].sort()).toEqual(
-        ["ask_history", "hades_guide", "rank_haunted", "resurrect", "resurrection_report", "summon"].sort(),
+        ["ask_history", "hades_guide", "judge", "judgment_report", "rank_haunted", "resurrect", "resurrection_report", "submit_omens", "summon"].sort(),
       );
       expect(byName.get("summon")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
       expect(byName.get("resurrect")).toMatchObject({
@@ -194,17 +194,20 @@ describe.skipIf(!hasDist)("stdio entry point", () => {
       expect(byName.get("ask_history")).toMatchObject({ readOnlyHint: true, openWorldHint: true });
       expect(byName.get("rank_haunted")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
       expect(byName.get("hades_guide")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
+      expect(byName.get("judge")).toMatchObject({ readOnlyHint: true, openWorldHint: true });
+      expect(byName.get("submit_omens")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
+      expect(byName.get("judgment_report")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
 
       session.send({
         jsonrpc: "2.0",
         id: 11,
         method: "tools/call",
-        params: { name: "hades_guide", arguments: { name: "review-changes" } },
+        params: { name: "hades_guide", arguments: { name: "judgment" } },
       });
       const guided = (await session.nextResult(11)) as {
         structuredContent: { name: string; available: boolean; known: string[] };
       };
-      expect(guided.structuredContent.name).toBe("review-changes");
+      expect(guided.structuredContent.name).toBe("judgment");
       expect(guided.structuredContent.known).toContain("summon-and-guard");
 
       session.send({

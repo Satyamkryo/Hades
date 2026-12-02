@@ -4,16 +4,12 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import path from "node:path";
 import { z } from "zod";
 import { canonicalRoot } from "../cache/repo-id.js";
+import { isInside } from "../home/inside.js";
 import { defaultHadesHome, legacyReportsDir, reportsDir as repoReportsDir } from "../home/layout.js";
 import { migrateLegacyReports } from "../home/migrate.js";
 import { existingCommits } from "../git/verify-shas.js";
 import { validateRepo } from "../repo/validate.js";
 import type { CommitNote, SummonEntry, SummonLabel, UnderworldReport, UnguardedFix } from "./types.js";
-
-function isInside(parent: string, child: string): boolean {
-  const rel = path.relative(parent, child);
-  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
-}
 
 function canonicalExistingPath(value: string): string {
   const absolute = path.resolve(value);

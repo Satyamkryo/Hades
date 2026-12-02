@@ -181,7 +181,7 @@ describe("server properties", () => {
                       results.push((await client.callTool({ name: "resurrection_report", arguments: { repo: r.dir } })).structuredContent);
                       break;
                     case "guide":
-                      results.push((await client.callTool({ name: "hades_guide", arguments: { name: "review-changes" } })).structuredContent);
+                      results.push((await client.callTool({ name: "hades_guide", arguments: { name: "judgment" } })).structuredContent);
                       break;
                     case "resurrectHost": {
                       const fix = r.shas[scenario.fixIndex]!;
@@ -335,7 +335,7 @@ describe("server properties", () => {
               for (const call of [
                 { name: "summon", arguments: { repo: r.dir } },
                 { name: "rank_haunted", arguments: { repo: r.dir } },
-                { name: "hades_guide", arguments: { name: "review-changes" } },
+                { name: "hades_guide", arguments: { name: "judgment" } },
               ]) {
                 const result = await plain.client.callTool(call);
                 expect(result.isError).toBeFalsy();
@@ -599,7 +599,7 @@ describe("server pure properties", () => {
         fc.asyncProperty(
           fc.array(
             fc.constantFrom(
-              "review-changes",
+              "judgment",
               "explain-line",
               "history-question",
               "summon-and-guard",
@@ -609,10 +609,10 @@ describe("server pure properties", () => {
               "hasOwnProperty",
               "",
               " ",
-              "REVIEW-CHANGES",
-              "review-changes ",
-              " review-changes",
-              "review-changes/SKILL.md",
+              "JUDGMENT",
+              "judgment ",
+              " judgment",
+              "judgment/SKILL.md",
               "sub/../../z",
             ),
             { minLength: 1, maxLength: 6 },

@@ -31,20 +31,24 @@ Bitbucket (Cloud and Data Center) and Azure DevOps (Services and Server).
 
 ## Features
 
-**Status.** Built today: Summoning (feature 2) and the history tools in the MCP server.
-In this build, not built yet: Judgment, Warding, the desktop app, Phantom, Cerberus (GitHub
+**Status.** Built today: Judgment, Summoning (feature 2) and the history tools in the MCP server.
+In this build, not built yet: Warding, the desktop app, Phantom, Cerberus (GitHub
 only) and The Archive. Later: GitLab, Bitbucket, Azure DevOps, the IDE extension, and API,
 load, UX and penetration testing. The sections below describe the intended design, not what
 works now. User-facing text never describes an unbuilt feature as available.
 
-### 1. Review (Judgment, in this build, not built yet)
+### 1. Review (Judgment, built)
 
 | Scope | What gets reviewed | Git | Output |
 | --- | --- | --- | --- |
-| Uncommitted | Staged, unstaged and new files | `git diff HEAD` + untracked | IDE, CLI |
-| Committed | Local commits not pushed | `git log @{u}..HEAD` (fall back to the default branch) | IDE, CLI |
+| Uncommitted | Working tree, including untracked files that are not ignored | `git diff HEAD` + untracked | IDE, CLI |
+| Staged | Index | `git diff --cached` | IDE, CLI |
+| Commit | One commit (`rev`) against its first parent | `git diff` parent and commit | IDE, CLI |
+| Range | Between two commits (`from..to`) | `git diff from to` | IDE, CLI |
+| Branch | Branch against its merge base with `base` | `git diff` merge base and branch | IDE, CLI |
+| Unpushed | Local commits not pushed | `git log @{u}..HEAD` (fall back to the default branch) | IDE, CLI |
 | Pushed | Commits on the remote; default last 5 | `git log origin/<branch>` | IDE, CLI |
-| Pull request | A PR or merge request by number or link | Git host API diff | PR + IDE |
+| Pull request | A PR by number or link | Local diff when base and head are local, otherwise git host API diff | PR + IDE |
 
 Pushed and PR reviews look at the most-fixed, most-reverted files first to save LLM calls.
 
@@ -204,8 +208,9 @@ Kiro CLI · Kiro IDE (MCP host)      Cerberus (PR reviewer)      Desktop app
   tool, one file each.
 
 MCP tools (built): `summon(repo)`, `resurrect(repo, limit?, shas?, suggestTests?)`, `resurrection_report(repo)`,
-`ask_history(repo, file, lines?, symbol?)`, `rank_haunted(repo)`, `hades_guide(name)`.
-In this build, not built yet: `review(scope, target?)`, `review_pr(ref)`, `ward(scope, target?)`,
+`ask_history(repo, file, lines?, symbol?)`, `rank_haunted(repo)`, `hades_guide(name)`,
+`judge(repo, target?, files?, page?, judgmentId?)`, `submit_omens(judgmentId, omens, summary?)`, `judgment_report(repo)`.
+In this build, not built yet: `ward(scope, target?)`,
 `phantom(url, flow?, testId?)`, `remember(repo)`.
 
 ## Stack

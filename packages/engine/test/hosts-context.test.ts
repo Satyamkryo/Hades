@@ -97,6 +97,8 @@ function hostOf(
     commitPulls: over.commitPulls ?? (() => Promise.resolve({ ok: true, data: [] })),
     reviewComments: over.reviewComments ?? (() => Promise.resolve({ ok: true, data: [] })),
     issue: over.issue ?? (() => Promise.resolve({ ok: false, kind: "not-found" })),
+    pull: () => Promise.resolve({ ok: false, kind: "not-found" }),
+    pullFilesPage: () => Promise.resolve({ ok: false, kind: "not-found" }),
     commitUrl: (sha) => `https://github.com/octo/lib/commit/${sha}`,
     pullUrl: (n) => `https://github.com/octo/lib/pull/${n}`,
   };

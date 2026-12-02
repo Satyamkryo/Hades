@@ -27,6 +27,16 @@ export function historyDir(hadesHome: string, repoRoot: string): string {
   return path.join(repoFolder(hadesHome, repoRoot), "history");
 }
 
+/** The repo's Stored briefs: `<home>/<repo-id>/judgments`. */
+export function judgmentsDir(hadesHome: string, repoRoot: string): string {
+  return path.join(repoFolder(hadesHome, repoRoot), "judgments");
+}
+
+/** The repo's Judgment verdicts: `<home>/<repo-id>/verdicts`. */
+export function verdictsDir(hadesHome: string, repoRoot: string): string {
+  return path.join(repoFolder(hadesHome, repoRoot), "verdicts");
+}
+
 /** The old shared reports folder, `<home>/reports`, still read for reports not yet moved. */
 export function legacyReportsDir(hadesHome: string): string {
   return path.join(hadesHome, "reports");

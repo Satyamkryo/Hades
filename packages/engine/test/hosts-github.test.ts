@@ -97,7 +97,20 @@ describe("createGithubHost", () => {
   it("has no write method", () => {
     const { host } = hostWith(() => jsonResponse([]));
     expect(Object.keys(host).sort()).toEqual(
-      ["authenticated", "commitPulls", "commitUrl", "host", "issue", "kind", "name", "project", "pullUrl", "reviewComments"].sort(),
+      [
+        "authenticated",
+        "commitPulls",
+        "commitUrl",
+        "host",
+        "issue",
+        "kind",
+        "name",
+        "project",
+        "pull",
+        "pullFilesPage",
+        "pullUrl",
+        "reviewComments",
+      ].sort(),
     );
   });
 
@@ -453,7 +466,9 @@ function loadFixtures(): LoadedFixture[] {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith(".json")) {
+      // `pull*.json` fixtures (pull request details and files) are replayed by
+      // hosts-github-pulls.test.ts, which has its own call types.
+      else if (entry.name.endsWith(".json") && !entry.name.startsWith("pull")) {
         loaded.push({
           name: entry.name.replace(/\.json$/, ""),
           dir: path.relative(FIXTURE_ROOT, dir).split(path.sep).join("/"),

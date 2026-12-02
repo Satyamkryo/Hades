@@ -10,7 +10,8 @@
     "summon": "npm run summon -w @hades/engine --",
     "history-check": "npm run history-check -w @hades/engine --",
     "mcp-check": "tsx scripts/mcp-check.ts",
-    "test:props:full": "cross-env HADES_PROPERTY_RUNS=20 HADES_PROPERTY_TIMEOUT_MS=900000 npm run test -w @hades/engine -- test/properties.test.ts && cross-env HADES_PROPERTY_RUNS=20 HADES_PROPERTY_TIMEOUT_MS=900000 npm run test -w @hades/mcp-server -- test/properties.test.ts"
+    "judgment-check": "tsx scripts/judgment-check.ts",
+    "test:props:full": "cross-env HADES_PROPERTY_RUNS=20 HADES_PROPERTY_TIMEOUT_MS=900000 npm run test -w @hades/engine -- test/properties.test.ts test/history-properties.test.ts && cross-env HADES_PROPERTY_RUNS=20 HADES_PROPERTY_TIMEOUT_MS=1800000 npm run test -w @hades/engine -- test/judgment-properties.test.ts && cross-env HADES_PROPERTY_RUNS=20 HADES_PROPERTY_TIMEOUT_MS=900000 npm run test -w @hades/mcp-server -- test/properties.test.ts test/judgment-properties.test.ts"
   },
   "devDependencies": {
     "cross-env": "^7.0.3",

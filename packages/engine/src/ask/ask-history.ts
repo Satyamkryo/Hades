@@ -1,3 +1,4 @@
+import { HadesConfigError } from "../errors.js";
 import { defaultHadesHome } from "../home/layout.js";
 import { redact } from "../report/redact.js";
 import { existingCommits } from "../git/verify-shas.js";
@@ -24,9 +25,27 @@ import type { AskHistoryOptions } from "./options.js";
 import type { ParsedLogCommit } from "./parse-log.js";
 import type { BlameRange, HistoryAnswer, HistoryCommit } from "./types.js";
 
+/**
+ * A host-request budget shared by several `askHistory` calls (one Judgment). Calls that get it
+ * spend from it, in call order, instead of from their own budget. Calls must run one after the
+ * other: the counter has no lock.
+ */
+export interface SharedHostBudget {
+  /** 30 without the repo host's token, 100 with it (`defaultHostBudgetLimit`). */
+  readonly limit: number;
+  /** Requests spent so far. */
+  used: number;
+  /** A rate limit was hit: later calls make no host requests. */
+  rateLimited: boolean;
+  /** When the rate limit ends (ISO time), set together with `rateLimited` when the host gave one. */
+  resetAt?: string;
+}
+
 export interface HistoryDeps {
   /** Used instead of the adapter (tests). `null` turns host reads off. */
   host?: GitHost | null;
+  /** Spend from this shared budget instead of a per-call one. Rejected with `maxHostRequests`. */
+  hostBudget?: SharedHostBudget;
   llm?: LlmClient | null;
   llmModel?: string;
   hadesHome?: string;
@@ -38,6 +57,13 @@ export type { AskHistoryOptions };
 /** Host request budget for a repo whose own host has no token, and with one. */
 const HOST_BUDGET_ANONYMOUS = 30;
 const HOST_BUDGET_WITH_TOKEN = 100;
+
+/** 100 requests when `host` has a token that is set and not blank, else 30. */
+export function defaultHostBudgetLimit(settings: HostSettings, host: string): number {
+  return (settings.tokenFor(host)?.trim() ?? "") !== ""
+    ? HOST_BUDGET_WITH_TOKEN
+    : HOST_BUDGET_ANONYMOUS;
+}
 
 interface CachedCommitRead {
   commits: ParsedLogCommit[];
@@ -124,9 +150,15 @@ async function askHistoryInner(
   settings: HostSettings,
 ): Promise<HistoryAnswer> {
   const resolved = resolveAskOptions(options);
+  if (deps.hostBudget !== undefined && resolved.maxHostRequests !== undefined) {
+    // One source of truth for the budget; checked before any git call.
+    throw new HadesConfigError("maxHostRequests cannot be used together with a shared host budget");
+  }
   const validated = await validateRepo(repo);
   const repoRoot = validated.repo;
-  const head = validated.baseSha ?? null;
+  // `at` pins every read, cache key and the answer's `headSha` to that commit. No extra git
+  // call: a SHA that is not a commit makes the log call fail with the usual git error.
+  const head = resolved.at ?? validated.baseSha ?? null;
   const targetFile = normalizeTargetFile(repoRoot, file);
   const base = {
     repo: repoRoot,
@@ -251,11 +283,13 @@ async function askHistoryInner(
       // A given host (or null) replaces the adapter for requests; links still come from a host.
       const reader = deps.host !== undefined ? deps.host : adapter;
       host = deps.host ?? adapter;
+      const shared = deps.hostBudget;
       const budget =
-        resolved.maxHostRequests ??
-        ((settings.tokenFor(target.host)?.trim() ?? "") !== ""
-          ? HOST_BUDGET_WITH_TOKEN
-          : HOST_BUDGET_ANONYMOUS);
+        shared !== undefined
+          ? shared.rateLimited
+            ? 0
+            : Math.max(0, shared.limit - shared.used)
+          : (resolved.maxHostRequests ?? defaultHostBudgetLimit(settings, target.host));
       if (reader === null || reader === undefined || budget === 0) {
         hostAnswer = {
           mode: target.kind,
@@ -272,6 +306,11 @@ async function askHistoryInner(
           now: deps.now ?? Date.now,
         });
         contexts = context.byCommit;
+        if (shared !== undefined) {
+          shared.used += context.requests;
+          shared.rateLimited = shared.rateLimited || context.rateLimited;
+          if (context.rateLimited && context.resetAt !== undefined) shared.resetAt = context.resetAt;
+        }
         hostAnswer = {
           mode: target.kind,
           host: target.host,
