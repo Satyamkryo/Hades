@@ -22,6 +22,32 @@ export interface HostIssue {
   body: string;
 }
 
+/** A pull request's own details. Title and body are untrusted text. */
+export interface HostPullDetails {
+  number: number;
+  url: string;
+  /** `merged` when `merged_at` is set; otherwise GitHub's `open` or `closed`. */
+  state: "open" | "closed" | "merged";
+  /** False when the host does not say (older Enterprise Server versions omit it). */
+  draft: boolean;
+  title: string;
+  /** Empty when the pull request has no description. */
+  body: string;
+  base: { ref: string; sha: string };
+  head: { ref: string; sha: string };
+}
+
+/** One entry of a pull request's file list. */
+export interface HostPullFile {
+  path: string;
+  previousPath?: string;
+  status: "added" | "removed" | "modified" | "renamed" | "copied" | "changed" | "unchanged";
+  additions: number;
+  deletions: number;
+  /** Missing for binary and very large files, and always dropped for Secret files. */
+  patch?: string;
+}
+
 export type HostResult<T> =
   | { ok: true; data: T }
   | { ok: false; kind: "not-found" }
@@ -61,6 +87,14 @@ export interface GitHost {
   commitPulls(sha: string): Promise<HostResult<HostPull[]>>;
   reviewComments(pull: number): Promise<HostResult<HostReviewComment[]>>;
   issue(number: number): Promise<HostResult<HostIssue>>;
+  /** The pull request itself (one request). An abort gives an `error` result, "request cancelled". */
+  pull(number: number, opts?: { signal?: AbortSignal }): Promise<HostResult<HostPullDetails>>;
+  /** One page (up to 100 entries) of the pull request's files, `page` from 1 (one request). */
+  pullFilesPage(
+    number: number,
+    page: number,
+    opts?: { signal?: AbortSignal },
+  ): Promise<HostResult<HostPullFile[]>>;
   commitUrl(sha: string): string;
   pullUrl(number: number): string;
 }

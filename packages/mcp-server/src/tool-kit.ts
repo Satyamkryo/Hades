@@ -32,11 +32,11 @@ export class BusyError extends Error {
 }
 
 /** Map an engine error to the one-line tool error text (redaction happens in the wrapper). */
-export function mapError(error: unknown): string {
+export function mapError(error: unknown, cancelled = "Summoning was cancelled"): string {
   if (error instanceof HadesConfigError) return error.message;
   if (error instanceof BusyError) return error.message;
-  if (error instanceof HadesAbortError) return "Summoning was cancelled";
-  if (error instanceof Error && error.name === "AbortError") return "Summoning was cancelled";
+  if (error instanceof HadesAbortError) return cancelled;
+  if (error instanceof Error && error.name === "AbortError") return cancelled;
   if (error instanceof Error) return `Hades failed: ${error.message}`;
   return `Hades failed: ${String(error)}`;
 }
@@ -48,6 +48,8 @@ export interface ToolDef<I extends z.ZodType, O extends z.ZodType> {
   input: I;
   output: O;
   annotations: ToolAnnotations;
+  /** Tool error text for a cancelled call. Default "Summoning was cancelled". */
+  cancelledMessage?: string;
   run: (args: z.infer<I>, ctx: ToolContext) => Promise<{ data: z.infer<O>; summary: string }>;
 }
 
@@ -105,7 +107,7 @@ export function defineTool<I extends z.ZodType, O extends z.ZodType>(
         const { data, summary } = await def.run(args, ctx);
         return { content: [{ type: "text" as const, text: redactAll(summary) }], structuredContent: redactAll(data) };
       } catch (error) {
-        const message = redactAll(mapError(error));
+        const message = redactAll(mapError(error, def.cancelledMessage));
         // Cancellation is not a failure: the run logs its own single line and
         // the cancelled request gets no result, so stay quiet here.
         if (

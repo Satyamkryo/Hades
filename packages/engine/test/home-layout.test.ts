@@ -7,9 +7,11 @@ import {
   cachePath,
   defaultHadesHome,
   historyDir,
+  judgmentsDir,
   legacyReportsDir,
   repoFolder,
   reportsDir,
+  verdictsDir,
 } from "../src/home/layout.js";
 
 const tempDirs: string[] = [];
@@ -34,6 +36,8 @@ describe("home layout", () => {
     expect(cachePath(home, root)).toBe(path.join(folder, "cache.db"));
     expect(reportsDir(home, root)).toBe(path.join(folder, "reports"));
     expect(historyDir(home, root)).toBe(path.join(folder, "history"));
+    expect(judgmentsDir(home, root)).toBe(path.join(folder, "judgments"));
+    expect(verdictsDir(home, root)).toBe(path.join(folder, "verdicts"));
   });
 
   it("keeps the legacy reports folder directly under the home", () => {

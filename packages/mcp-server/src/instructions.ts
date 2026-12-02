@@ -5,4 +5,5 @@ export const INSTRUCTIONS =
   "Never read secret files (.env, key files, credential stores) to answer a question. " +
   "Do not claim a bug is fixed or guarded until you have verified it, for example by running the tests or a Summoning. " +
   "If a matching Hades guide is available, read it with hades_guide before the task. " +
+  "To review code (Judgment): call judge, read every page with its judgmentId, reason over the code, send findings with submit_omens, fix and resend rejected Omens, then summarise for the user by severity. Suggested fixes are shown, never applied. " +
   "Labels: escaped = Escaped soul (tests miss the old bug), buried = Buried (tests catch it), lost = Lost (the run could not decide).";

@@ -3,18 +3,22 @@
 Hades is an underworld-themed code review and testing suite: Judgment reviews
 code with cited history, Summoning proves which old bugs the current tests would
 miss, and Warding, Phantom, Cerberus, and The Archive will cover scans, UI tests,
-pull-request review, and steering memory. What is built today is the Summoning side:
-Hades reads a repo's git history, finds past bug fixes, and replays each fix in a
-temporary copy running the repo's own test command. It never modifies your code: it
-reads the repo, reports what it found, and suggests a test that would catch each
-missed bug. You decide what to apply.
+pull-request review, and steering memory. Built today are Judgment and Summoning.
+Judgment reads the diff of a change plus the history of each changed file, and
+checks findings written against that evidence. Summoning reads a repo's git
+history, finds past bug fixes, and replays each fix in a temporary copy running
+the repo's own test command. It never modifies your code: it reads the repo,
+reports what it found, and suggests a test that would catch each missed bug. You
+decide what to apply.
 
 Through Kiro CLI and Kiro IDE, Hades runs as an MCP server over stdio. The model in
 Kiro does the reasoning; Hades hands it verified evidence (commits that exist, quoted
 history, Summoning labels). Every finding is backed by evidence: the repo's git
 history or a test run. Hades never invents a reason.
 
-Names you will see: a **Summoning** is one bug-resurrection run; an **Escaped soul**
+Names you will see: a **Judgment** is one review of a change; an **Omen** is one
+finding written against the judged evidence; a **verdict** is the saved set of
+accepted Omens. A **Summoning** is one bug-resurrection run; an **Escaped soul**
 is an old bug the tests still miss; **Buried** means the tests catch it; **Lost**
 means the run could not decide; **The Underworld** is the saved Summoning report;
 an **Echo** is a quoted piece of history evidence.
@@ -86,10 +90,57 @@ npm test
 | `resurrection_report` | `repo` | Show the latest saved Summoning report for a repo, with the Test context and Suggested tests of its Escaped souls. Runs nothing. May tidy Hades's own storage under `~/.hades` (moving old reports into this repo's folder); never changes your repo. |
 | `ask_history` | `repo`, `file`, `lines?`, `symbol?` | Explain the history of a file, line range, or symbol, with quoted echoes that can be cited. Reads git and, for repos on GitHub or GitHub Enterprise, that host's read API (pull requests, issues and review comments); caches under `~/.hades/<repo-id>/`. |
 | `rank_haunted` | `repo` | Rank files by past fixes, reverts, and Escaped souls. Reads git history and saved reports. May tidy Hades's own storage under `~/.hades` (moving old reports into this repo's folder); never changes your repo. |
-| `hades_guide` | `name` | Return the Hades guide for a task (`review-changes`, `explain-line`, `history-question`, `summon-and-guard`). Call before starting a task. |
+| `judge` | `repo`, `target?`, `files?`, `page?`, `judgmentId?` | Review a change (Judgment): read the diff of a Target with haunted scores, Escaped souls, related tests and history context, in pages. Reads git and, for pull requests and history, the repo's git host; writes the Stored brief and the history cache under `~/.hades/`; never changes the repo. Read every page with the `judgmentId`, then call `submit_omens`. |
+| `submit_omens` | `judgmentId`, `omens`, `summary?` | Send findings (Omens) for a Judgment. Each Omen is checked against the brief and the repo's git history and accepted or rejected with a reason; accepted Omens are saved in the verdict under `~/.hades/`, never in the repo. Makes no LLM call and no git host request. |
+| `judgment_report` | `repo` | Show the latest saved verdict (accepted Omens) for a repo, without judging again. Checks that the commits it cites still exist. Reads git only to validate the repo and check those commits; writes nothing. |
+| `hades_guide` | `name` | Return the Hades guide for a task (`judgment`, `explain-line`, `history-question`, `summon-and-guard`). Call before starting a task. |
 
 `repo` is always an absolute local path to a git repo. `file` is always repo-relative;
 absolute paths, `..` segments, and secret files are rejected before anything runs.
+
+## Judgment
+
+A Judgment reviews one Target in three steps:
+
+1. `judge(repo, target)` returns page 1 and a `judgmentId`. Read every page
+   (`judge` with the `judgmentId` and `page`) before writing Omens. Later pages
+   read the saved brief and cost no git calls. The brief expires after 24 hours.
+2. Reason over the code, then call `submit_omens(judgmentId, omens, summary?)`
+   with an optional walkthrough `summary`. Each Omen is accepted or rejected
+   with a reason; fix the rejected ones and resubmit only those with the same
+   `judgmentId`.
+3. `judgment_report(repo)` shows the latest saved verdict again later without
+   judging again.
+
+Targets (`target.kind`):
+
+| Target | Reviews |
+| --- | --- |
+| `uncommitted` | HEAD against the working tree, including untracked files that are not ignored |
+| `staged` | HEAD against the index |
+| `commit` (`rev`) | A commit against its first parent (empty tree for a root commit) |
+| `range` (`from`, `to`) | The diff between two commits |
+| `branch` (`branch`, `base?`) | A branch against its merge base with `base` (default branch when omitted) |
+| `unpushed` | HEAD against its merge base with the upstream (default branch when none) |
+| `pushed` (`count?`, default 5, at most 50) | The last `count` first-parent commits on the upstream ref |
+| `pr` (`number` or `url`) | A pull request: local diff when both base and head are local, otherwise the host diff |
+
+A Judgment never changes the repo: it reads git (and the git host for pull
+requests and history), and writes Stored briefs, verdicts and cache entries
+under `~/.hades/` only.
+
+Lockfiles (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`,
+`npm-shrinkwrap.json`, `bun.lockb`) are listed by path and counts only, with no
+diff, unless named in `files`.
+
+Suggested fixes are shown, never applied. Hades applies no change and posts
+nothing: the verdict holds Omen text only, and posting reviews comes later in
+`packages/cerberus`.
+
+Known gap: Hades removes known secrets and known key formats from what it
+stores and returns, on a best-effort basis. A secret in an unknown format inside
+the code under review can still appear in a brief, a Stored brief or a verdict.
+Do not claim the output is secret-free.
 
 ## Register in Kiro
 
@@ -207,6 +258,12 @@ Practical advice:
 
 Built (available today, covered by tests):
 
+- Judgment (`packages/engine/src/review`, `packages/mcp-server` tools `judge`,
+  `submit_omens`, `judgment_report`): reviews uncommitted, staged, commit, range,
+  branch, unpushed, pushed and pull-request Targets with diff, haunted scores,
+  Escaped souls, related tests and history context. Omens are checked against
+  the Stored brief and the repo's git history; accepted Omens are saved as a
+  verdict under `~/.hades/`, never in the repo.
 - The Summoning engine (`packages/engine`): finds bug-fix commits, confirms them
   (host-chosen, rules, or endpoint), runs each in a temporary worktree with the
   repo's test command, labels each fix, and saves the report.
@@ -216,10 +273,13 @@ Built (available today, covered by tests):
 - Test context for every Escaped soul, and Suggested tests written by an LLM on request.
   Suggested tests are unverified: they are shown, never added to your repo, and not run.
 - Haunted-file ranking by past fixes, reverts, and Escaped souls.
-- The MCP server (`packages/mcp-server`) with its six tools in the table above.
+- The MCP server (`packages/mcp-server`) with its nine tools in the table above.
 
 In this build, not built yet: engine verification of Suggested tests (running them
-against the code with and without the fix), Judgment,
+against the code with and without the fix),
 Warding, Phantom, Cerberus, The Archive, GitLab and other git hosts, the desktop
 app, the IDE extension, and API, load, UX, and penetration testing. Only the
 Built items above are available.
+
+Later: GitLab, Bitbucket, Azure DevOps, the IDE extension, and API, load, UX and
+penetration testing.

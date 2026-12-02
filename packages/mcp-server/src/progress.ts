@@ -1,4 +1,4 @@
-import type { ProgressEvent } from "@hades/engine";
+import type { JudgmentProgressEvent, ProgressEvent } from "@hades/engine";
 import { log } from "./log.js";
 import type { RunSlot } from "./run-slot.js";
 import type { ToolContext } from "./tool-kit.js";
@@ -52,6 +52,45 @@ export function createProgressSink(
     if (ctx.progressToken === undefined) return;
     void ctx
       .sendProgress(message, progress, total)
+      .catch((error: unknown) =>
+        log("error", `progress send failed: ${error instanceof Error ? error.message : String(error)}`),
+      );
+  };
+}
+
+function describeJudgment(event: JudgmentProgressEvent): string {
+  switch (event.phase) {
+    case "target":
+      return "Reading the diff";
+    case "diff":
+      return `${event.files} files changed`;
+    case "context":
+      return "Reading haunted scores and Escaped souls";
+    case "history":
+      return `History ${event.index} of ${event.total}: ${event.file}`;
+    case "pages":
+      return `${event.pageCount} pages`;
+    case "done":
+      return "Judgment brief ready";
+  }
+}
+
+/**
+ * The `onProgress` of a new Judgment. Every event bumps `progress` by 1. Messages hold file
+ * names, never diff text. `total` is `5 + history files` (target, diff, context, pages, done and
+ * one event per history file), known once the history events start or the diff is counted, so
+ * `progress` never exceeds it. A send failure never fails the call.
+ */
+export function createJudgmentProgressSink(ctx: ToolContext): (event: JudgmentProgressEvent) => void {
+  let progress = 0;
+  let total: number | undefined;
+  return (event) => {
+    progress += 1;
+    if (event.phase === "diff") total = 5 + Math.min(event.files, 20);
+    if (event.phase === "history") total = 5 + event.total;
+    if (ctx.progressToken === undefined) return;
+    void ctx
+      .sendProgress(describeJudgment(event), progress, total !== undefined ? Math.max(total, progress) : undefined)
       .catch((error: unknown) =>
         log("error", `progress send failed: ${error instanceof Error ? error.message : String(error)}`),
       );

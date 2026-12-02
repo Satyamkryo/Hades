@@ -5,6 +5,8 @@ import type {
   GitHost,
   HostIssue,
   HostPull,
+  HostPullDetails,
+  HostPullFile,
   HostResult,
   HostReviewComment,
   RemoteTarget,
@@ -52,6 +54,57 @@ const issueSchema = z
     body: z.string().nullable(),
   })
   .transform((i): HostIssue => ({ number: i.number, url: i.html_url, body: i.body ?? "" }));
+
+const HEX40 = /^[0-9a-f]{40}$/;
+
+// Real GitHub fields; unknown fields are ignored. `draft` is missing on older Enterprise Server
+// versions. Merge state comes from `merged_at`, as for `pullSchema`.
+const pullDetailsSchema = z
+  .object({
+    number: z.number().int().positive(),
+    html_url: z.string(),
+    state: z.enum(["open", "closed"]),
+    draft: z.boolean().optional(),
+    merged_at: z.string().nullable(),
+    title: z.string(),
+    body: z.string().nullable(),
+    base: z.object({ ref: z.string(), sha: z.string().regex(HEX40) }),
+    head: z.object({ ref: z.string(), sha: z.string().regex(HEX40) }),
+  })
+  .transform(
+    (p): HostPullDetails => ({
+      number: p.number,
+      url: p.html_url,
+      state: p.merged_at !== null ? "merged" : p.state,
+      draft: p.draft ?? false,
+      title: p.title,
+      body: p.body ?? "",
+      base: { ref: p.base.ref, sha: p.base.sha },
+      head: { ref: p.head.ref, sha: p.head.sha },
+    }),
+  );
+
+const pullFileSchema = z
+  .object({
+    filename: z.string(),
+    status: z.enum(["added", "removed", "modified", "renamed", "copied", "changed", "unchanged"]),
+    previous_filename: z.string().optional(),
+    additions: z.number().int().nonnegative(),
+    deletions: z.number().int().nonnegative(),
+    patch: z.string().optional(),
+  })
+  .transform((f): HostPullFile => {
+    const file: HostPullFile = {
+      path: f.filename,
+      status: f.status,
+      additions: f.additions,
+      deletions: f.deletions,
+    };
+    if (f.previous_filename !== undefined) file.previousPath = f.previous_filename;
+    if (f.patch !== undefined) file.patch = f.patch;
+    return file;
+  });
+const pullFilesSchema = z.array(pullFileSchema);
 
 export interface GithubHostOptions {
   /** The target host's token only. Without it, requests are unauthenticated. */
@@ -129,19 +182,25 @@ export function createGithubHost(target: RemoteTarget, options: GithubHostOption
     }
     return exhausted ? isoOrUndefined(resetAt) : undefined;
   };  /** One GET with a manual redirect loop. Returns the final response or a failure. */
-  async function request(path: string): Promise<Response | HostResult<never>> {
+  async function request(
+    path: string,
+    callerSignal?: AbortSignal,
+  ): Promise<Response | HostResult<never>> {
     let url = `${target.baseUrl}${path}`;
     let hops = 0;
     for (;;) {
       let response: Response;
       try {
+        // One timeout per request; the caller's signal (a cancelled Judgment) ends it early.
+        const timeout = AbortSignal.timeout(timeoutMs);
         response = await (options.fetch ?? globalThis.fetch)(url, {
           method: "GET",
           headers,
           redirect: "manual",
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: callerSignal === undefined ? timeout : AbortSignal.any([timeout, callerSignal]),
         });
       } catch (error) {
+        if (callerSignal?.aborted === true) return failure(`${name} request cancelled`);
         const message = error instanceof Error ? error.message : String(error);
         return failure(`${name} request failed: ${message}`);
       }
@@ -172,8 +231,12 @@ export function createGithubHost(target: RemoteTarget, options: GithubHostOption
     }
   }
 
-  async function get<T>(path: string, schema: z.ZodType<T>): Promise<HostResult<T>> {
-    const received = await request(path);
+  async function get<T>(
+    path: string,
+    schema: z.ZodType<T>,
+    callerSignal?: AbortSignal,
+  ): Promise<HostResult<T>> {
+    const received = await request(path, callerSignal);
     if (!(received instanceof Response)) return received;
     const response = received;
 
@@ -181,6 +244,7 @@ export function createGithubHost(target: RemoteTarget, options: GithubHostOption
     try {
       body = await response.text();
     } catch (error) {
+      if (callerSignal?.aborted === true) return failure(`${name} request cancelled`);
       const message = error instanceof Error ? error.message : String(error);
       return failure(`${name} request failed: ${message}`);
     }
@@ -241,6 +305,34 @@ export function createGithubHost(target: RemoteTarget, options: GithubHostOption
       };
     },
     issue: (number) => get(`${repoPath}/issues/${encodeURIComponent(number)}`, issueSchema),
+    pull(number, opts) {
+      if (!Number.isInteger(number) || number < 1) return Promise.resolve(failure(`${name} pull request number is invalid`));
+      return get(`${repoPath}/pulls/${number}`, pullDetailsSchema, opts?.signal);
+    },
+    async pullFilesPage(number, page, opts) {
+      if (!Number.isInteger(number) || number < 1 || !Number.isInteger(page) || page < 1) {
+        return failure(`${name} pull request number or page is invalid`);
+      }
+      const result = await get(
+        `${repoPath}/pulls/${number}/files?per_page=100&page=${page}`,
+        pullFilesSchema,
+        opts?.signal,
+      );
+      if (!result.ok) return result;
+      // A Secret file's patch never leaves the adapter (not in a result, a cache or a brief).
+      return {
+        ok: true,
+        data: result.data.map((f) => {
+          if (f.patch === undefined) return f;
+          if (!isSecretFile(f.path) && (f.previousPath === undefined || !isSecretFile(f.previousPath))) {
+            return f;
+          }
+          const { patch: _dropped, ...rest } = f;
+          void _dropped;
+          return rest;
+        }),
+      };
+    },
     commitUrl: (sha) => `${target.webUrl}/${owner}/${repo}/commit/${sha}`,
     pullUrl: (number) => `${target.webUrl}/${owner}/${repo}/pull/${number}`,
   };

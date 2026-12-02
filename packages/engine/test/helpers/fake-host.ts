@@ -110,6 +110,10 @@ export function createFakeHost(
           : { ok: true as const, data: found },
       );
     },
+    // Pull request reads are not scripted here: they answer "not found". Tests of the pull
+    // request Target use their own fake.
+    pull: () => Promise.resolve({ ok: false as const, kind: "not-found" as const }),
+    pullFilesPage: () => Promise.resolve({ ok: false as const, kind: "not-found" as const }),
     commitUrl: (sha) => `${webUrl}/${project}/commit/${sha}`,
     pullUrl: (number) => `${webUrl}/${project}/pull/${number}`,
   };

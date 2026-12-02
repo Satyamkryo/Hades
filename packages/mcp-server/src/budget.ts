@@ -1,7 +1,12 @@
 import {
   omitSecretHunks,
+  type AcceptedOmen,
   type HistoryAnswer,
   type HistoryCommit,
+  type JudgmentPage,
+  type LatestVerdict,
+  type ReportOmen,
+  type SubmitResult,
   type SuggestedTest,
   type TestContext,
   type UnderworldReport,
@@ -376,6 +381,167 @@ export function shapeReport(
   if (parts.length > 0) {
     const at = reportPath ?? "unknown path";
     shaped.note = `truncated, ${parts.join(", ")}; the full report is at ${at}`;
+    shaped.warnings = [...shaped.warnings, shaped.note];
+  }
+  return shaped;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Judgment tools
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Safety net for a `judge` page. The engine already measured the page against the same limit, so
+ * this is not reached in normal use. If a page is still over 60 KB after redaction, history is
+ * dropped from its files, last file first, and a warning says so.
+ */
+export function shapeJudgmentPage(rawPage: JudgmentPage, secretList: string[] = []): JudgmentPage {
+  const page = redactDeep(rawPage, secretList);
+  if (jsonBytes(page) <= RESULT_MAX_BYTES) return page;
+  let dropped = 0;
+  for (let i = page.files.length - 1; i >= 0 && jsonBytes(page) > RESULT_MAX_BYTES; i--) {
+    const header = page.files[i]!.header;
+    if (header?.history !== undefined) {
+      delete header.history;
+      header.historyOmitted = "left out to fit the result size limit";
+      dropped += 1;
+    }
+  }
+  if (dropped > 0) page.warnings = [...page.warnings, `history left out of ${dropped} files to fit the result size limit`];
+  return page;
+}
+
+export type ShapedAcceptedOmen = Omit<AcceptedOmen, "agentPrompt"> & {
+  agentPrompt?: string;
+  agentPromptOmitted?: true;
+};
+export type ShapedSubmit = Omit<SubmitResult, "accepted"> & { accepted: ShapedAcceptedOmen[]; note?: string };
+
+/**
+ * Shape a `submit_omens` result for the 60 KB budget: rejections first and always complete, then
+ * the accepted ids, then each `agentPrompt` while the result stays under the limit. The rest get
+ * `agentPromptOmitted: true` and a note that `judgment_report` shows them.
+ */
+export function shapeSubmitResult(rawResult: SubmitResult, secretList: string[] = []): ShapedSubmit {
+  const result = redactDeep(rawResult, secretList);
+  const accepted: ShapedAcceptedOmen[] = result.accepted.map(({ agentPrompt: _prompt, ...rest }) => ({
+    ...rest,
+    agentPromptOmitted: true as const,
+  }));
+  const view = (): ShapedSubmit => ({ ...result, accepted });
+  const limit = RESULT_MAX_BYTES - REPORT_RESERVE_BYTES;
+  let omitted = accepted.length;
+  for (const [i, original] of result.accepted.entries()) {
+    const { agentPromptOmitted: _flag, ...rest } = accepted[i]!;
+    accepted[i] = { ...rest, agentPrompt: original.agentPrompt };
+    if (jsonBytes(view()) > limit) {
+      accepted[i] = { ...rest, agentPromptOmitted: true };
+      break;
+    }
+    omitted -= 1;
+  }
+  const shaped = view();
+  if (omitted > 0) shaped.note = `agentPrompt left out for ${omitted} Omens to fit the result size limit; judgment_report shows them`;
+  return shaped;
+}
+
+const SEVERITY_RANK = { critical: 0, warning: 1, nitpick: 2 } as const;
+
+export type ShapedVerdictOmen = Omit<ReportOmen, "agentPrompt" | "suggestedFix"> & {
+  agentPrompt?: string;
+  agentPromptOmitted?: true;
+  suggestedFix?: string;
+  suggestedFixOmitted?: true;
+};
+export interface ShapedVerdict {
+  found: true;
+  path: string;
+  ageMs: number;
+  headMatches: boolean;
+  verdict: {
+    judgmentId: string;
+    repo: string;
+    target: unknown;
+    baseSide: string;
+    newSide: string;
+    headAtJudge: string | null;
+    createdAt: string;
+    updatedAt: string;
+    summary?: string;
+    counts: { critical: number; warning: number; nitpick: number };
+  };
+  omens: ShapedVerdictOmen[];
+  warnings: string[];
+  note?: string;
+}
+
+/**
+ * Shape the latest verdict for the 60 KB budget (Requirement 14.4), in order: remove
+ * `agentPrompt` and `suggestedFix` texts from the last Omen backwards; shorten explanations and
+ * the summary; drop Omens from the end, lowest severity first. `verdict.counts` keeps the real
+ * numbers and the note says what was left out. The file on disk keeps everything.
+ */
+export function shapeVerdict(
+  rawFound: Extract<LatestVerdict, { found: true }>,
+  secretList: string[] = [],
+): ShapedVerdict {
+  const found = redactDeep(rawFound, secretList);
+  const v = found.verdict;
+  const omens: ShapedVerdictOmen[] = found.omens.map((o) => ({ ...o }));
+  const shaped: ShapedVerdict = {
+    found: true,
+    path: found.path,
+    ageMs: found.ageMs,
+    headMatches: found.headMatches,
+    verdict: {
+      judgmentId: v.judgmentId,
+      repo: v.repo,
+      target: v.target,
+      baseSide: v.baseSide,
+      newSide: v.newSide,
+      headAtJudge: v.headAtJudge,
+      createdAt: v.createdAt,
+      updatedAt: v.updatedAt,
+      ...(v.summary !== undefined ? { summary: v.summary } : {}),
+      counts: v.counts,
+    },
+    omens,
+    warnings: [...found.warnings],
+  };
+  const limit = RESULT_MAX_BYTES - REPORT_RESERVE_BYTES;
+  const over = (): boolean => jsonBytes(shaped) > limit;
+  let textsOmitted = 0;
+  for (let i = omens.length - 1; i >= 0 && over(); i--) {
+    const { agentPrompt: _p, suggestedFix, ...rest } = omens[i]!;
+    omens[i] = {
+      ...rest,
+      agentPromptOmitted: true,
+      ...(suggestedFix !== undefined ? { suggestedFixOmitted: true as const } : {}),
+    };
+    textsOmitted += 1;
+  }
+  let shortened = false;
+  if (over()) {
+    shortened = true;
+    for (let i = 0; i < omens.length; i++) omens[i] = { ...omens[i]!, explanation: cutChars(omens[i]!.explanation, 300) };
+    if (shaped.verdict.summary !== undefined) shaped.verdict.summary = cutChars(shaped.verdict.summary, 500);
+  }
+  let dropped = 0;
+  while (over() && omens.length > 0) {
+    // The last Omen of the lowest severity goes first.
+    let victim = omens.length - 1;
+    for (let i = omens.length - 1; i >= 0; i--) {
+      if (SEVERITY_RANK[omens[i]!.severity] > SEVERITY_RANK[omens[victim]!.severity]) victim = i;
+    }
+    omens.splice(victim, 1);
+    dropped += 1;
+  }
+  const parts: string[] = [];
+  if (textsOmitted > 0) parts.push(`${textsOmitted} agent prompts and fixes left out`);
+  if (shortened) parts.push("long text shortened");
+  if (dropped > 0) parts.push(`${dropped} more Omens not shown`);
+  if (parts.length > 0) {
+    shaped.note = `truncated, ${parts.join(", ")}; the verdict file at ${found.path} keeps everything`;
     shaped.warnings = [...shaped.warnings, shaped.note];
   }
   return shaped;

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 export const GUIDES = {
-  "review-changes": "review-changes/SKILL.md",
+  judgment: "judgment/SKILL.md",
   "explain-line": "explain-line/SKILL.md",
   "history-question": "history-question/SKILL.md",
   "summon-and-guard": "summon-and-guard/SKILL.md",
