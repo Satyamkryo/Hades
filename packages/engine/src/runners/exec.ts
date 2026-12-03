@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import { HadesAbortError } from "../errors.js";
 import { killTree } from "../util/kill-tree.js";
 import type { ScannerExec } from "./types.js";
@@ -35,6 +36,8 @@ export const runScanner: ScannerExec = (binary, args, opts) =>
     let stdout = "";
     let stdoutBytes = 0;
     let stderr = "";
+    const stdoutDecoder = new StringDecoder("utf8");
+    const stderrDecoder = new StringDecoder("utf8");
     let timedOut = false;
     let tooLarge = false;
     let abortRequested = false;
@@ -89,6 +92,8 @@ export const runScanner: ScannerExec = (binary, args, opts) =>
         // Already gone.
       }
       cleanup();
+      stdout += stdoutDecoder.end();
+      stderr += stderrDecoder.end();
       resolve({
         code: null,
         timedOut: true,
@@ -111,9 +116,11 @@ export const runScanner: ScannerExec = (binary, args, opts) =>
 
     child.stdout?.on("data", (chunk: Buffer) => {
       if (settled || abortRequested) return;
-      const text = chunk.toString("utf8");
+      // Decode with StringDecoder so a multi-byte character split across
+      // chunks is not garbled; count raw bytes for the stdout cap.
+      const text = stdoutDecoder.write(chunk);
       stdout += text;
-      stdoutBytes += Buffer.byteLength(text, "utf8");
+      stdoutBytes += chunk.length;
       if (!tooLarge && stdoutBytes > opts.maxStdoutBytes) {
         tooLarge = true;
         if (timer) clearTimeout(timer);
@@ -132,7 +139,7 @@ export const runScanner: ScannerExec = (binary, args, opts) =>
       }
     });
     child.stderr?.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString("utf8");
+      stderr += stderrDecoder.write(chunk);
       if (stderr.length > STDERR_TAIL_CHARS * 4) stderr = tail(stderr, STDERR_TAIL_CHARS * 4);
     });
     child.on("error", (err: NodeJS.ErrnoException) => {
@@ -143,6 +150,8 @@ export const runScanner: ScannerExec = (binary, args, opts) =>
         reject(new HadesAbortError());
         return;
       }
+      stdout += stdoutDecoder.end();
+      stderr += stderrDecoder.end();
       resolve({
         code: null,
         timedOut: false,
@@ -163,6 +172,8 @@ export const runScanner: ScannerExec = (binary, args, opts) =>
         reject(new HadesAbortError());
         return;
       }
+      stdout += stdoutDecoder.end();
+      stderr += stderrDecoder.end();
       if (tooLarge) {
         resolve({
           code: null,

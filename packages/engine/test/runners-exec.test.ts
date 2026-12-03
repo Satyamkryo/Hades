@@ -50,8 +50,7 @@ describe("runScanner", () => {
     expect(JSON.parse(result.stdout)).toEqual({ found: 1 });
   });
 
-  it("a timeout kills a child that spawned a grandchild, and both are gone", async () => {
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("fetch must not be called"));
+  it("a timeout kills a child that spawned a grandchild, and both are gone", async () => {    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("fetch must not be called"));
     dir = mkdtempSync(path.join(os.tmpdir(), "hades-exec-"));
     const childPidFile = path.join(dir, "child.pid");
     const grandchildPidFile = path.join(dir, "grandchild.pid");
@@ -78,4 +77,16 @@ describe("runScanner", () => {
     expect(alive(grandchildPid)).toBe(false);
     expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
   }, 30_000);
+
+  it("reassembles a multi-byte character split across stdout chunks", async () => {
+    dir = mkdtempSync(path.join(os.tmpdir(), "hades-exec-"));
+    const result = await runScanner(
+      process.execPath,
+      ["-e", "process.stdout.write(Buffer.from([0xF0])); setTimeout(()=>process.stdout.write(Buffer.from([0x9F,0x98,0x80])),50)"],
+      { cwd: dir, env: process.env, timeoutMs: 20_000, maxStdoutBytes: 32 * 1024 * 1024 },
+    );
+    expect(result.code).toBe(0);
+    expect(result.spawnError).toBeUndefined();
+    expect(result.stdout).toBe("😀");
+  });
 });

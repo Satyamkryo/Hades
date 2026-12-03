@@ -42,4 +42,36 @@ describe("test helpers", () => {
       repo.cleanup();
     }
   });
+
+  it("builds a fixture repo even with hostile GIT_* location vars set", () => {
+    const names = [
+      "GIT_DIR",
+      "GIT_WORK_TREE",
+      "GIT_INDEX_FILE",
+      "GIT_OBJECT_DIRECTORY",
+      "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+      "GIT_COMMON_DIR",
+      "GIT_CEILING_DIRECTORIES",
+    ] as const;
+    const saved = new Map<string, string | undefined>();
+    for (const name of names) {
+      saved.set(name, process.env[name]);
+      process.env[name] = "/nonexistent-hades-bogus";
+    }
+    try {
+      const repo = makeRepo([{ message: "init", files: { "a.txt": "x\n" } }]);
+      try {
+        expect(repo.shas).toHaveLength(1);
+        expect(git(repo.dir, "log", "--format=%s").trim()).toBe("init");
+      } finally {
+        repo.cleanup();
+      }
+    } finally {
+      for (const name of names) {
+        const value = saved.get(name);
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
 });

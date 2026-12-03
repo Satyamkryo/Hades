@@ -81,6 +81,9 @@ function renderStoredPage(opts: {
   via: "ward" | "ward_report";
   repo: string;
   findingsAdded?: number;
+  /** Scanners/timeout of the fresh scan, so a repo retry can rescan without a wardId. */
+  retryScanners?: ScannerName[];
+  retryTimeoutSeconds?: number;
 }): WardPage {
   const ordered = orderForPages(opts.allFindings, opts.mode);
   // `layout` holds index ranges over the page-ordered list.
@@ -90,11 +93,17 @@ function renderStoredPage(opts: {
   // When there are no findings the stored layout is empty; page 1 holds [].
   const findings = opts.allFindings.length === 0 ? [] : slice;
   const id = opts.mode === "judgment" ? opts.judgmentId : (opts.wardId ?? undefined);
+  // A saved whole-repo report can never gain scanners: a repo retry always
+  // rescans WITHOUT a wardId, repeating the same scanners and timeout.
   const retryInput: Record<string, unknown> =
     opts.mode === "judgment" && opts.judgmentId !== undefined
       ? { repo: opts.repo, judgmentId: opts.judgmentId }
-      : opts.mode === "repo" && opts.wardId != null
-        ? { repo: opts.repo, wardId: opts.wardId }
+      : opts.mode === "repo"
+        ? {
+            repo: opts.repo,
+            ...(opts.retryScanners !== undefined ? { scanners: opts.retryScanners } : {}),
+            ...(opts.retryTimeoutSeconds !== undefined ? { timeoutSeconds: opts.retryTimeoutSeconds } : {}),
+          }
         : { repo: opts.repo };
   return {
     mode: opts.mode,
@@ -579,7 +588,11 @@ export async function ward(repo: string, input: WardInput, deps: WardDeps = {}):
         layoutVersion: 1,
       },
       nowFn(),
-    ).catch(() => null);
+      signal,
+    ).catch((error: unknown) => {
+      if (error instanceof HadesAbortError) throw error;
+      return null;
+    });
     return renderStoredPage({
       mode: "repo",
       wardId: saved?.wardId ?? null,
@@ -683,9 +696,11 @@ export async function ward(repo: string, input: WardInput, deps: WardDeps = {}):
           layoutVersion: 1,
         },
         nowFn(),
+        signal,
       );
       wardId = saved.wardId;
-    } catch {
+    } catch (error) {
+      if (error instanceof HadesAbortError) throw error;
       warnings.push("the Warding report could not be saved; later pages are not available");
     }
     deps.onProgress?.({ kind: "store" });
@@ -710,6 +725,8 @@ export async function ward(repo: string, input: WardInput, deps: WardDeps = {}):
         page: 1,
         via: "ward",
         repo: root,
+        ...(input.scanners !== undefined ? { retryScanners: input.scanners } : {}),
+        ...(input.timeoutSeconds !== undefined ? { retryTimeoutSeconds: input.timeoutSeconds } : {}),
       });
     }
     const reread = await readWardingStore(hadesHome, root, wardId);
@@ -733,6 +750,8 @@ export async function ward(repo: string, input: WardInput, deps: WardDeps = {}):
       page: 1,
       via: "ward",
       repo: root,
+      ...(input.scanners !== undefined ? { retryScanners: input.scanners } : {}),
+      ...(input.timeoutSeconds !== undefined ? { retryTimeoutSeconds: input.timeoutSeconds } : {}),
     });
   } finally {
     if (snap2) await removeSnapshot(snap2);

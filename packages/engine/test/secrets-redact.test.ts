@@ -103,4 +103,14 @@ describe("makeSecretRedactor", () => {
 
     expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
   });
+
+  it("masks a diff-prefixed 16-char body starting with + above a lone END", () => {
+    // "+" is valid base64, so the raw 16-char line matches KEY_MATERIAL_LINE
+    // while the stripped 15-char remainder does not; either must mask.
+    const body = `+${"A".repeat(15)}`;
+    expect(body).toHaveLength(16);
+    const redactor = makeSecretRedactor({});
+    expect(redactor.lines([body, "-----END RSA PRIVATE KEY-----"])).toEqual(["***", "***"]);
+    expect(redactor.text([` ${"B".repeat(20)}`, body, "-----END RSA PRIVATE KEY-----"].join("\n"))).not.toContain("A");
+  });
 });

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { HadesConfigError } from "../errors.js";
+import { HadesAbortError, HadesConfigError } from "../errors.js";
 import { assertOutsideRepo, canonicalForComparison } from "../home/inside.js";
 import { wardingsDir } from "../home/layout.js";
 import type { OsvMode, ScannerName, ScannerRun } from "../runners/types.js";
@@ -106,10 +106,16 @@ function reportFile(hadesHome: string, repo: string, wardId: string): string {
   return path.join(wardingsDir(hadesHome, repo), `${wardId}.json`);
 }
 
-async function writeAtomic(file: string, text: string): Promise<boolean> {
+async function writeAtomic(file: string, text: string, signal?: AbortSignal): Promise<boolean> {
   const tmp = `${file}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
   try {
     await writeFile(tmp, text, { encoding: "utf8", flag: "wx" });
+    // A cancelled save publishes nothing: remove the temp file and abort
+    // before the final rename (callers must not swallow the abort).
+    if (signal?.aborted) {
+      await rm(tmp, { force: true }).catch(() => undefined);
+      throw new HadesAbortError();
+    }
     for (let attempt = 1; ; attempt++) {
       try {
         await rename(tmp, file);
@@ -121,7 +127,8 @@ async function writeAtomic(file: string, text: string): Promise<boolean> {
         await sleep(RENAME_WAIT_MS);
       }
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof HadesAbortError) throw error;
     await rm(tmp, { force: true }).catch(() => undefined);
     return false;
   }
@@ -145,6 +152,7 @@ export async function saveWarding(
   repo: string,
   report: Omit<WardReport, "wardId" | "repo" | "schemaVersion"> & { wardId?: string },
   now: number = Date.now(),
+  signal?: AbortSignal,
 ): Promise<{ wardId: string; path: string }> {
   const wardId = report.wardId ?? createWardId(now);
   assertWardId(wardId);
@@ -158,7 +166,7 @@ export async function saveWarding(
     ...report,
   };
   await mkdir(dir, { recursive: true });
-  const saved = await writeAtomic(file, JSON.stringify(full));
+  const saved = await writeAtomic(file, JSON.stringify(full), signal);
   if (!saved) throw new HadesConfigError("could not save the Warding report");
   // Cap: oldest by id time first; only pattern-matching names.
   let names: string[] = [];

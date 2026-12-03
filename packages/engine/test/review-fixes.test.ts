@@ -55,7 +55,18 @@ describe("validateRepo object format", () => {
   it("rejects SHA-256 repositories instead of reporting empty history", async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "hades-test-repo-"));
     dirs.push(dir);
-    execFileSync("git", ["init", "-q", "--object-format=sha256"], { cwd: dir });
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    for (const name of [
+      "GIT_DIR",
+      "GIT_WORK_TREE",
+      "GIT_INDEX_FILE",
+      "GIT_OBJECT_DIRECTORY",
+      "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+      "GIT_COMMON_DIR",
+      "GIT_CEILING_DIRECTORIES",
+    ] as const)
+      delete env[name];
+    execFileSync("git", ["init", "-q", "--object-format=sha256"], { cwd: dir, env });
     await expect(validateRepo(dir)).rejects.toThrow(/object format/i);
   });
 });

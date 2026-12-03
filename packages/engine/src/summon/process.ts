@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import { HadesAbortError } from "../errors.js";
 import { killTree } from "../util/kill-tree.js";
 
@@ -96,6 +97,7 @@ export function runCommand(cmd: string, cwd: string, opts: RunOptions): Promise<
       if (timer) clearTimeout(timer);
       if (graceTimer) clearTimeout(graceTimer);
       cleanupAbort();
+      flushDecoder();
       const result: RunResult = { code, timedOut, output, durationMs: Date.now() - start };
       if (spawnError !== undefined) result.spawnError = spawnError;
       resolve(result);
@@ -135,8 +137,17 @@ export function runCommand(cmd: string, cwd: string, opts: RunOptions): Promise<
       }, KILL_GRACE_MS);
     };
 
+    const decoder = new StringDecoder("utf8");
     const append = (chunk: Buffer): void => {
-      output += chunk.toString("utf8");
+      // Decode with StringDecoder so a multi-byte character split across
+      // chunks is not garbled.
+      output += decoder.write(chunk);
+      if (output.length > opts.excerptChars) {
+        output = opts.excerptChars > 0 ? output.slice(-opts.excerptChars) : "";
+      }
+    };
+    const flushDecoder = (): void => {
+      output += decoder.end();
       if (output.length > opts.excerptChars) {
         output = opts.excerptChars > 0 ? output.slice(-opts.excerptChars) : "";
       }

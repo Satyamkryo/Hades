@@ -97,7 +97,8 @@ export async function readWardReport(
     incomplete: report.incomplete,
     pending: report.pending,
     ...(report.pending.length > 0
-      ? { retry: { tool: "ward" as const, input: { repo: root, wardId: report.wardId }, afterSeconds: 60 } }
+      // A saved report can never gain scanners: retry rescans without a wardId.
+      ? { retry: { tool: "ward" as const, input: { repo: root }, afterSeconds: 60 } }
       : {}),
     layoutVersion: report.layoutVersion,
     untrustedNotice: UNTRUSTED_NOTICE,

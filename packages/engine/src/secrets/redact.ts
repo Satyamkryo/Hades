@@ -135,7 +135,7 @@ function maskBlocksAndFormats(items: readonly string[]): string[] {
     } else if (END_PRIVATE_KEY.test(rawLine)) {
       current = withCarriage(rawLine, MASK);
       for (let i = out.length - 1; i >= 0; i--) {
-        if (!KEY_MATERIAL_LINE.test(stripForKeyMaterial(out[i]!))) break;
+        if (!isKeyMaterialLine(out[i]!)) break;
         out[i] = withCarriage(out[i]!, MASK);
       }
     } else {
@@ -170,7 +170,7 @@ function computeBlockMask(items: readonly string[]): boolean[] {
     } else if (END_PRIVATE_KEY.test(rawLine)) {
       mask[idx] = true;
       for (let i = idx - 1; i >= 0; i--) {
-        if (!KEY_MATERIAL_LINE.test(stripForKeyMaterial(items[i]!))) break;
+        if (!isKeyMaterialLine(items[i]!)) break;
         mask[i] = true;
       }
     }
@@ -198,9 +198,19 @@ function applyMaskAndFormats(items: readonly string[], blockMask: readonly boole
 }
 
 /**
- * Line content for key-material matching: without trailing `\r` and without
- * a single diff prefix (` ` context, `+` added, `-` removed), so key body
- * lines inside a diff hunk are still recognized above a lone END marker.
+ * A key-material line matches when EITHER the raw line or the line with one
+ * diff prefix stripped matches: a base64 body line can itself start with
+ * `+`, so stripping first would drop a significant character on a 16-char
+ * body, while a context/added/removed diff prefix must be ignored.
+ */
+function isKeyMaterialLine(line: string): boolean {
+  return KEY_MATERIAL_LINE.test(stripCarriage(line)) || KEY_MATERIAL_LINE.test(stripForKeyMaterial(line));
+}
+
+/**
+ * Line content for key-material matching without a single diff prefix
+ * (` ` context, `+` added, `-` removed), so key body lines inside a diff
+ * hunk are still recognized above a lone END marker.
  */
 function stripForKeyMaterial(line: string): string {
   const noCarriage = line.endsWith("\r") ? line.slice(0, -1) : line;
