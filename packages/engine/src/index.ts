@@ -73,7 +73,7 @@ export { submitOmens } from "./review/submit.js";
 export type { SubmitDeps, SubmitResult, AcceptedOmen } from "./review/submit.js";
 export { readLatestVerdict } from "./review/report.js";
 export type { LatestVerdict, ReportOmen } from "./review/report.js";
-export type { VerdictV1, VerdictCounts } from "./review/verdict-store.js";
+export type { VerdictV1, VerdictCounts, VerdictPullRequest, VerdictLookup } from "./review/verdict-store.js";
 export type {
   Omen,
   StoredOmen,
@@ -91,7 +91,7 @@ export { ward, wardNeedsScan } from "./ward/ward.js";
 export { readWardReport } from "./ward/report.js";
 export type { WardInput, WardDeps, WardPage, WardProgressEvent, ScanCounts, SkipReason } from "./ward/types.js";
 export type { StoredBriefV2, StoredWardSection } from "./review/brief-store.js";
-export { withJudgmentLock, writeAtomic } from "./review/verdict-store.js";
+export { withJudgmentLock, writeAtomic, findVerdictById } from "./review/verdict-store.js";
 export { storeWard, appendWard } from "./ward/brief-ward.js";
 export { saveWarding, findNewestWarding, readWarding } from "./ward/report-store.js";
 export { runScanners } from "./ward/run.js";
@@ -134,3 +134,43 @@ export {
 } from "./confirm/markers.js";
 export type { ParsedMarker } from "./confirm/markers.js";
 export { QUOTED_LABEL, escapeMarkdownText, fenceForCode, fencedDiff } from "./confirm/markdown.js";
+export { readArchiveInputs } from "./archive/inputs.js";
+export type {
+  ArchiveInputs,
+  ArchiveHauntedFile,
+  ArchiveEscapedSoul,
+  ArchiveOmenTheme,
+  ArchiveWardingFinding,
+} from "./archive/inputs.js";
+export { buildSteeringFile, STEERING_MAX_CHARS } from "./archive/steering.js";
+export type { SteeringFile } from "./archive/steering.js";
+export {
+  ARCHIVE_FILES,
+  HOOK_REL_PATH,
+  archiveAbsPath,
+  archiveRelPath,
+  markerFor,
+  sha256Hex,
+  assertSafeArchivePaths,
+  writeArchiveFile,
+  readArchiveRecord,
+  writeArchiveRecord,
+  clearArchiveRecord,
+  removeRecordedDirs,
+  ensureArchiveParentDirs,
+} from "./archive/files.js";
+export type { ArchiveFileKind, ArchiveFileDef, ArchiveRecord } from "./archive/files.js";
+export {
+  ARCHIVE_GIT_NOTE,
+  ARCHIVE_SURFACES_NOTE,
+  archivePreview,
+  archiveWrite,
+  archiveRemove,
+} from "./archive/archive.js";
+export type {
+  ArchiveFileAction,
+  ArchiveFilePreview,
+  StoredArchiveFile,
+  StoredArchiveContent,
+  ArchivePreviewResult,
+} from "./archive/archive.js";

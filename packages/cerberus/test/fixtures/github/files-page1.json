@@ -1,0 +1,702 @@
+[
+  {
+    "status": "added",
+    "filename": "src/new.js",
+    "additions": 3,
+    "deletions": 0,
+    "patch": "@@ -0,0 +1,3 @@\n+export function fresh() {\n+  return 1;\n+}\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/app.js",
+    "additions": 2,
+    "deletions": 1,
+    "patch": "@@ -1,3 +1,4 @@\n const a = 1;\n-const b = a;\n+const b = a ?? 0;\n+const c = b;\n module.exports = b;\n"
+  },
+  {
+    "status": "renamed",
+    "filename": "src/renamed.js",
+    "previous_filename": "src/old.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -1,2 +1,2 @@\n-old name\n+new name\n"
+  },
+  {
+    "status": "removed",
+    "filename": "src/gone.js",
+    "additions": 0,
+    "deletions": 2,
+    "patch": "@@ -1,2 +0,0 @@\n-gone one\n-gone two\n"
+  },
+  {
+    "status": "modified",
+    "filename": "assets/logo.png",
+    "additions": 0,
+    "deletions": 0
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-001.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -1,1 +1,1 @@\n-old 001\n+new 001\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-002.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -2,1 +2,1 @@\n-old 002\n+new 002\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-003.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -3,1 +3,1 @@\n-old 003\n+new 003\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-004.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -4,1 +4,1 @@\n-old 004\n+new 004\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-005.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -5,1 +5,1 @@\n-old 005\n+new 005\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-006.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -6,1 +6,1 @@\n-old 006\n+new 006\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-007.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -7,1 +7,1 @@\n-old 007\n+new 007\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-008.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -8,1 +8,1 @@\n-old 008\n+new 008\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-009.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -9,1 +9,1 @@\n-old 009\n+new 009\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-010.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -10,1 +10,1 @@\n-old 010\n+new 010\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-011.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -11,1 +11,1 @@\n-old 011\n+new 011\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-012.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -12,1 +12,1 @@\n-old 012\n+new 012\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-013.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -13,1 +13,1 @@\n-old 013\n+new 013\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-014.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -14,1 +14,1 @@\n-old 014\n+new 014\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-015.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -15,1 +15,1 @@\n-old 015\n+new 015\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-016.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -16,1 +16,1 @@\n-old 016\n+new 016\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-017.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -17,1 +17,1 @@\n-old 017\n+new 017\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-018.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -18,1 +18,1 @@\n-old 018\n+new 018\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-019.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -19,1 +19,1 @@\n-old 019\n+new 019\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-020.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -20,1 +20,1 @@\n-old 020\n+new 020\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-021.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -21,1 +21,1 @@\n-old 021\n+new 021\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-022.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -22,1 +22,1 @@\n-old 022\n+new 022\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-023.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -23,1 +23,1 @@\n-old 023\n+new 023\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-024.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -24,1 +24,1 @@\n-old 024\n+new 024\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-025.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -25,1 +25,1 @@\n-old 025\n+new 025\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-026.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -26,1 +26,1 @@\n-old 026\n+new 026\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-027.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -27,1 +27,1 @@\n-old 027\n+new 027\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-028.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -28,1 +28,1 @@\n-old 028\n+new 028\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-029.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -29,1 +29,1 @@\n-old 029\n+new 029\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-030.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -30,1 +30,1 @@\n-old 030\n+new 030\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-031.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -31,1 +31,1 @@\n-old 031\n+new 031\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-032.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -32,1 +32,1 @@\n-old 032\n+new 032\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-033.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -33,1 +33,1 @@\n-old 033\n+new 033\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-034.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -34,1 +34,1 @@\n-old 034\n+new 034\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-035.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -35,1 +35,1 @@\n-old 035\n+new 035\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-036.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -36,1 +36,1 @@\n-old 036\n+new 036\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-037.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -37,1 +37,1 @@\n-old 037\n+new 037\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-038.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -38,1 +38,1 @@\n-old 038\n+new 038\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-039.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -39,1 +39,1 @@\n-old 039\n+new 039\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-040.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -40,1 +40,1 @@\n-old 040\n+new 040\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-041.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -41,1 +41,1 @@\n-old 041\n+new 041\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-042.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -42,1 +42,1 @@\n-old 042\n+new 042\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-043.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -43,1 +43,1 @@\n-old 043\n+new 043\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-044.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -44,1 +44,1 @@\n-old 044\n+new 044\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-045.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -45,1 +45,1 @@\n-old 045\n+new 045\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-046.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -46,1 +46,1 @@\n-old 046\n+new 046\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-047.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -47,1 +47,1 @@\n-old 047\n+new 047\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-048.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -48,1 +48,1 @@\n-old 048\n+new 048\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-049.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -49,1 +49,1 @@\n-old 049\n+new 049\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-050.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -50,1 +50,1 @@\n-old 050\n+new 050\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-051.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -51,1 +51,1 @@\n-old 051\n+new 051\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-052.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -52,1 +52,1 @@\n-old 052\n+new 052\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-053.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -53,1 +53,1 @@\n-old 053\n+new 053\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-054.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -54,1 +54,1 @@\n-old 054\n+new 054\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-055.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -55,1 +55,1 @@\n-old 055\n+new 055\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-056.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -56,1 +56,1 @@\n-old 056\n+new 056\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-057.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -57,1 +57,1 @@\n-old 057\n+new 057\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-058.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -58,1 +58,1 @@\n-old 058\n+new 058\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-059.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -59,1 +59,1 @@\n-old 059\n+new 059\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-060.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -60,1 +60,1 @@\n-old 060\n+new 060\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-061.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -61,1 +61,1 @@\n-old 061\n+new 061\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-062.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -62,1 +62,1 @@\n-old 062\n+new 062\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-063.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -63,1 +63,1 @@\n-old 063\n+new 063\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-064.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -64,1 +64,1 @@\n-old 064\n+new 064\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-065.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -65,1 +65,1 @@\n-old 065\n+new 065\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-066.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -66,1 +66,1 @@\n-old 066\n+new 066\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-067.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -67,1 +67,1 @@\n-old 067\n+new 067\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-068.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -68,1 +68,1 @@\n-old 068\n+new 068\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-069.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -69,1 +69,1 @@\n-old 069\n+new 069\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-070.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -70,1 +70,1 @@\n-old 070\n+new 070\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-071.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -71,1 +71,1 @@\n-old 071\n+new 071\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-072.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -72,1 +72,1 @@\n-old 072\n+new 072\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-073.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -73,1 +73,1 @@\n-old 073\n+new 073\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-074.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -74,1 +74,1 @@\n-old 074\n+new 074\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-075.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -75,1 +75,1 @@\n-old 075\n+new 075\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-076.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -76,1 +76,1 @@\n-old 076\n+new 076\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-077.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -77,1 +77,1 @@\n-old 077\n+new 077\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-078.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -78,1 +78,1 @@\n-old 078\n+new 078\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-079.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -79,1 +79,1 @@\n-old 079\n+new 079\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-080.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -80,1 +80,1 @@\n-old 080\n+new 080\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-081.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -81,1 +81,1 @@\n-old 081\n+new 081\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-082.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -82,1 +82,1 @@\n-old 082\n+new 082\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-083.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -83,1 +83,1 @@\n-old 083\n+new 083\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-084.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -84,1 +84,1 @@\n-old 084\n+new 084\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-085.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -85,1 +85,1 @@\n-old 085\n+new 085\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-086.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -86,1 +86,1 @@\n-old 086\n+new 086\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-087.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -87,1 +87,1 @@\n-old 087\n+new 087\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-088.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -88,1 +88,1 @@\n-old 088\n+new 088\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-089.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -89,1 +89,1 @@\n-old 089\n+new 089\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-090.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -90,1 +90,1 @@\n-old 090\n+new 090\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-091.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -91,1 +91,1 @@\n-old 091\n+new 091\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-092.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -92,1 +92,1 @@\n-old 092\n+new 092\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-093.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -93,1 +93,1 @@\n-old 093\n+new 093\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-094.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -94,1 +94,1 @@\n-old 094\n+new 094\n"
+  },
+  {
+    "status": "modified",
+    "filename": "src/filler-095.js",
+    "additions": 1,
+    "deletions": 1,
+    "patch": "@@ -95,1 +95,1 @@\n-old 095\n+new 095\n"
+  }
+]

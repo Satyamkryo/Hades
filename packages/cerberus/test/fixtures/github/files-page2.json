@@ -1,0 +1,9 @@
+[
+  {
+    "status": "modified",
+    "filename": "src/last.js",
+    "additions": 1,
+    "deletions": 0,
+    "patch": "@@ -9,1 +9,2 @@\n tail\n+last line\n"
+  }
+]

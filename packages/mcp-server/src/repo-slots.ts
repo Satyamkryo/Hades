@@ -76,3 +76,10 @@ export class WardingSlots extends RepoSlots {
     super((repo) => `A Warding is already running for ${repo}.`);
   }
 }
+
+/** One Archive change at a time per Repo, separate from the other slots. */
+export class ArchiveSlots extends RepoSlots {
+  constructor() {
+    super((repo) => `An Archive change is already in progress for ${repo}.`);
+  }
+}

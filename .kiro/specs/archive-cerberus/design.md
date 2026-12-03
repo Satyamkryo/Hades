@@ -215,10 +215,14 @@ A Write requires `confirm: true` and a known, unexpired `previewId` for the same
 Judgment. The write Tool rebuilds the Preview with the stored build time and refuses any hash
 mismatch; a refusal changes nothing outside Hades home (Requirement 3).
 
+**Validates: Requirements 3**
+
 ### Property 2: Byte equality
 
 When the rebuilt hash matches, the Archive files written or the Cerberus request sent equal
 the Stored preview byte for byte (Requirements 3.6 and 23.2.2).
+
+**Validates: Requirements 3.6, 23.2.2**
 
 ### Property 3: Archive confinement
 
@@ -226,16 +230,22 @@ The Archive touches only its two fixed paths and the folders it records as creat
 links or paths outside the Repo, writes atomically, and removes only unchanged files and
 recorded empty folders (Requirements 7 and 8).
 
+**Validates: Requirements 7, 8**
+
 ### Property 4: Ownership
 
 The Archive updates or removes only files carrying its Marker; removal also requires the
 content hash recorded by Hades. Cerberus never edits or deletes a review or comment
 (Requirements 4 and 11).
 
+**Validates: Requirements 4, 11**
+
 ### Property 5: Git is untouched
 
 The Archive never stages, commits, ignores or changes git settings; its two files are the only
 Repo writes in this spec, and both need the user's confirmation (Requirement 12).
+
+**Validates: Requirements 12**
 
 ### Property 6: Cerberus target and idempotency
 
@@ -243,11 +253,15 @@ Cerberus posts only to the open pull request recorded in the verdict, with the s
 and Repo remote, and only with `event: "COMMENT"`. Omen ids already posted by the Write token's
 user are omitted; if every Omen is present, no POST is sent (Requirements 14 to 17).
 
+**Validates: Requirements 14, 15, 16, 17**
+
 ### Property 7: Text safety
 
 Redaction and Markdown escaping happen before the Preview is hashed. Secret files are never
 named in the Archive, and no result, error or Stored preview holds a Read token, Write token,
 LLM key or raw remote URL (Requirements 5 and 6).
+
+**Validates: Requirements 5, 6**
 
 ## Error Handling
 

@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { verdictsDir } from "../src/home/layout.js";
 import type { Omen } from "../src/review/omen-schema.js";
-import { updateVerdict } from "../src/review/verdict-store.js";
+import { findVerdictById, updateVerdict } from "../src/review/verdict-store.js";
 import { makeBrief } from "./helpers/judgment-brief.js";
 import { makeRepo, type TestRepo } from "./helpers/repo.js";
 
@@ -62,5 +62,50 @@ describe("updateVerdict", () => {
     );
     expect(readFileSync(file, "utf8")).toBe('{"schemaVersion":1}');
     expect(readdirSync(dir)).toEqual([`${brief.judgmentId}.json`]); // no lock left
+  });
+
+  it("a pr Judgment's verdict holds the pullRequest section, and findVerdictById finds it", async () => {
+    const r = makeRepo([{ message: "one", files: { "a.js": "x\n" } }]);
+    repos.push(r);
+    const hadesHome = mkdtempSync(path.join(os.tmpdir(), "hades-home-"));
+    homes.push(hadesHome);
+    const baseSha = "b".repeat(40);
+    const headSha = "a".repeat(40);
+    const brief = makeBrief(r.dir, [], {
+      target: { kind: "pr", baseSide: baseSha, newSide: headSha, pr: 7 },
+      input: { target: { kind: "pr", number: 7 } },
+      pr: {
+        number: 7,
+        url: "https://github.com/octo/lib/pull/7",
+        state: "open",
+        draft: false,
+        title: "t",
+        body: "",
+        base: { ref: "main", sha: baseSha },
+        head: { ref: "feature", sha: headSha },
+      },
+    });
+    const updated = await updateVerdict(hadesHome, brief, { now: Date.now() }, async () => ({
+      accepted: [omen("pr omen")],
+      write: true,
+      value: null,
+    }));
+    expect(updated.saved).toBe(true);
+    expect(updated.verdict?.pullRequest).toEqual({
+      host: "github.com",
+      project: "octo/lib",
+      number: 7,
+      link: "https://github.com/octo/lib/pull/7",
+      baseSha,
+      headSha,
+    });
+    const found = await findVerdictById(hadesHome, brief.judgmentId);
+    expect(found.status).toBe("found");
+    if (found.status !== "found") return;
+    expect(found.verdict.pullRequest?.number).toBe(7);
+    expect(found.verdict.omens.map((o) => o.title)).toEqual(["pr omen"]);
+    await expect(findVerdictById(hadesHome, "j-000000000000-0000000000000000")).resolves.toEqual({
+      status: "unknown",
+    });
   });
 });

@@ -91,7 +91,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     - _Requirements: 18.5_
 
 - [ ] 3. Archive inputs (`src/archive/inputs.ts`)
-  - [ ] 3.1 Read the Archive's data: one `rankHaunted` call (top 10, score above 0), Escaped
+  - [x] 3.1 Read the Archive's data: one `rankHaunted` call (top 10, score above 0), Escaped
     souls from the latest Underworld report, the newest 50 verdicts (files with accepted Omens in
     2 or more Judgments, counts by severity, up to 3 `judgmentId`s with dates), the newest
     whole-repo Warding report (up to 10 Opengrep and OSV Findings; gitleaks counted only), HEAD,
@@ -103,7 +103,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     - _Requirements: 9.1, 9.3, 9.4, 5.5_
 
 - [ ] 4. Archive file texts
-  - [ ] 4.1 `src/archive/steering.ts`: the Steering file of Requirement 9 (front matter with
+  - [x] 4.1 `src/archive/steering.ts`: the Steering file of Requirement 9 (front matter with
     escaped `fileMatchPattern`, the Marker, the sections in order with Hades's fixed sentences,
     "no data" lines, the 8,000-character cap with "N more" lines, the Shared redaction helper
     applied). Test `test/archive-steering.test.ts`: the inputs of 3.1 give a file with the
@@ -119,7 +119,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 4.1_
 
 - [ ] 5. Archive preview, write and remove (`src/archive/files.ts`, `src/archive/archive.ts`)
-  - [ ] 5.1 `archivePreview` and `archiveWrite`: fixed paths; actions `create`, `update`,
+  - [x] 5.1 `archivePreview` and `archiveWrite`: fixed paths; actions `create`, `update`,
     `unchanged`; the Marker check (a file without it is a tool error naming it); the
     edited-since-write flag from `<Repo folder>/archive.json`; symlink and outside-Repo refusal
     for `.kiro`, its two folders and both files; `empty: true` when there is no data; the git note
@@ -130,13 +130,13 @@ realistic GitHub responses, and a test setup check fails any request to another 
     creates both files with exactly the previewed content and records their hashes and the
     created folders
     - _Requirements: 3.1, 3.2, 3.5, 3.6, 3.11, 4.3, 7.1, 7.2, 8.1, 8.2, 8.3, 8.4, 11.1, 11.2, 11.4, 12.1, 12.2_
-  - [ ] 5.2 `archiveRemove`: `confirm === true`; refuse, removing nothing, when an Archive file
+  - [x] 5.2 `archiveRemove`: `confirm === true`; refuse, removing nothing, when an Archive file
     lacks its Marker or a recorded hash or its hash differs; delete the files; remove only
     recorded folders that are empty, deepest first; clear `archive.json`. Test
     `test/archive-remove.test.ts`: write then remove leaves the fixture repo's listing equal to
     the one before the write
     - _Requirements: 7.3, 8.1, 11.3, 11.4_
-  - [ ] 5.3 Always required, Archive safety tests in `test/archive-safety.test.ts`: (1)
+  - [x] 5.3 Always required, Archive safety tests in `test/archive-safety.test.ts`: (1)
     `archiveWrite` without `confirm: true`, with an unknown `previewId`, and after the data
     changed writes nothing; `archiveRemove` without `confirm: true` removes nothing; (2) the
     written files equal the Stored preview byte for byte; (3) write then remove changes only the
@@ -147,7 +147,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     - _Requirements: 23.2.1, 23.2.2, 23.2.3, 23.2.5_
 
 - [ ] 6. Archive MCP tools
-  - [ ] 6.1 `packages/mcp-server/src/tools/archive-preview.ts`, `archive-write.ts`,
+  - [x] 6.1 `packages/mcp-server/src/tools/archive-preview.ts`, `archive-write.ts`,
     `archive-remove.ts`: strict inputs (`previewId` pattern, `confirm` boolean), output schemas,
     the annotations of Requirement 20.3, descriptions that start with what they change, Readable
     summaries with repo text only through `quote()` and the preview ending in one plain question
@@ -158,7 +158,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     - _Requirements: 2.4, 3.8, 3.9, 6.1, 6.2, 6.3, 7.4, 20.1, 20.2, 20.3, 20.4_
 
 - [ ] 7. Verdict changes for Cerberus
-  - [ ] 7.1 Add the optional `pullRequest` section (host, project, number, link, base and head
+  - [x] 7.1 Add the optional `pullRequest` section (host, project, number, link, base and head
     SHA) to the verdict schema, filled from the Stored brief when a `pr` Target's verdict is first
     written; older verdicts still read. Add `findVerdictById(hadesHome, judgmentId)` built like
     `findBriefById`. Export from `src/index.ts`. Test (in the existing verdict store test file):
@@ -166,7 +166,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     - _Requirements: 14.1_
 
 - [ ] 8. The Cerberus package and its GitHub client
-  - [ ] 8.1 Create `packages/cerberus` (workspace package depending on `@hades/engine`;
+  - [x] 8.1 Create `packages/cerberus` (workspace package depending on `@hades/engine`;
     `package.json`, strict `tsconfig.json`, Vitest config aliasing `@hades/engine` to
     `packages/engine/src/index.ts`, `test/setup.ts` with the real-home guard, the leaked-temp
     check and a `fetch` guard that fails any request not sent to the injected fake host). Root
@@ -177,7 +177,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     403, 404, 422 and rate-limit bodies with headers. Test `test/fake-github.test.ts`: the guard
     fails a request to any other host
     - _Requirements: 2.3, 23.2.6_
-  - [ ] 8.2 `src/config.ts` (the only reader of the Write tokens; picks the token for the Repo's
+  - [x] 8.2 `src/config.ts` (the only reader of the Write tokens; picks the token for the Repo's
     host from the engine's host config; refuses with the variable name and permission when
     missing) and `src/client.ts` (requests only to the API base, `Authorization` only there,
     headers of the Design notes, same-origin redirects at most 3 hops for GET, no redirect for
@@ -188,7 +188,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.6, 19.1, 19.2, 6.4_
 
 - [ ] 9. GitHub reads and placement
-  - [ ] 9.1 `src/pull.ts`: pull request, files (paged), review comments (paged), reviews (paged),
+  - [x] 9.1 `src/pull.ts`: pull request, files (paged), review comments (paged), reviews (paged),
     `GET /user`, with zod on the real response fields and the request caps of Requirement 19.3;
     a cap or rate limit before the last comment or review page is an error (Requirement 17.6).
     Test `test/pull.test.ts`: reads a pull request with 2 file pages, 2 comment pages and 1

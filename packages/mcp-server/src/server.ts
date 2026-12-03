@@ -1,10 +1,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { INSTRUCTIONS } from "./instructions.js";
 import { JudgmentSlots } from "./judgment-slot.js";
-import { WardingSlots } from "./repo-slots.js";
+import { ArchiveSlots, WardingSlots } from "./repo-slots.js";
 import { RunSlot } from "./run-slot.js";
 import type { ServerDeps } from "./tool-kit.js";
 import { registerAskHistory } from "./tools/ask-history.js";
+import { registerArchivePreview } from "./tools/archive-preview.js";
+import { registerArchiveRemove } from "./tools/archive-remove.js";
+import { registerArchiveWrite } from "./tools/archive-write.js";
 import { registerHadesGuide } from "./tools/hades-guide.js";
 import { registerJudge } from "./tools/judge.js";
 import { registerJudgmentReport } from "./tools/judgment-report.js";
@@ -18,19 +21,21 @@ import { registerWardReport } from "./tools/ward-report.js";
 
 export type { ServerDeps };
 
-/** Build the Hades MCP server with the read-only tools, `resurrect`, the three Judgment tools and the two Warding tools registered. */
+/** Build the Hades MCP server with the read-only tools, `resurrect`, the three Judgment tools, the two Warding tools and the three Archive tools registered. */
 export function createHadesServer(deps: Partial<ServerDeps> = {}): {
   server: McpServer;
   deps: ServerDeps;
   slot: RunSlot;
   judgmentSlots: JudgmentSlots;
   wardingSlots: WardingSlots;
+  archiveSlots: ArchiveSlots;
 } {
   const resolved: ServerDeps = { ...deps };
   const server = new McpServer({ name: "hades", version: "0.0.0" }, { instructions: INSTRUCTIONS });
   const slot = new RunSlot();
   const judgmentSlots = new JudgmentSlots();
   const wardingSlots = new WardingSlots();
+  const archiveSlots = new ArchiveSlots();
   registerSummon(server, resolved);
   registerResurrectionReport(server, resolved);
   registerAskHistory(server, resolved);
@@ -42,5 +47,8 @@ export function createHadesServer(deps: Partial<ServerDeps> = {}): {
   registerJudgmentReport(server, resolved);
   registerWard(server, resolved, wardingSlots);
   registerWardReport(server, resolved);
-  return { server, deps: resolved, slot, judgmentSlots, wardingSlots };
+  registerArchivePreview(server, resolved, archiveSlots);
+  registerArchiveWrite(server, resolved, archiveSlots);
+  registerArchiveRemove(server, resolved, archiveSlots);
+  return { server, deps: resolved, slot, judgmentSlots, wardingSlots, archiveSlots };
 }
