@@ -3,13 +3,16 @@
 Hades is an underworld-themed code review and testing suite. It runs in Kiro CLI and Kiro IDE
 through MCP, with a live dashboard window that shows what it is doing, reviews pull requests on GitHub (github.com and Enterprise
 Server), and works on local repos with no git host. It reviews, scans and tests code and
-suggests fixes ("omens"). It NEVER modifies the user's code.
+suggests fixes ("omens"). It NEVER modifies the user's code, except for the Archive files
+on the user's confirmation, and it posts nothing except a Cerberus review on the user's
+confirmation.
 
-Status: built today are Judgment, Summoning, Warding and the history tools (`summon`, `resurrect`,
+Status: built today are Judgment, Summoning, Warding, the history tools (`summon`, `resurrect`,
 `resurrection_report`, `ask_history`, `rank_haunted`, `hades_guide`, `judge`,
-`submit_omens`, `judgment_report`, `ward`, `ward_report`) through the MCP server.
-In this build, not built yet: the dashboard, Phantom, Cerberus (GitHub
-only) and The Archive. Later: GitLab, Bitbucket, Azure DevOps, the IDE extension, and API,
+`submit_omens`, `judgment_report`, `ward`, `ward_report`), the Archive tools
+(`archive_preview`, `archive_write`, `archive_remove`) and the Cerberus tools
+(`cerberus_preview`, `cerberus_post`) through the MCP server.
+In this build, not built yet: the dashboard and Phantom. Later: GitLab, Bitbucket, Azure DevOps, the IDE extension, and API,
 load, UX and penetration testing. User-facing text never describes an unbuilt feature as
 available.
 
@@ -26,7 +29,13 @@ Features:
   `HADES_AUTO_INSTALL=1` is set. The Host AI triages the Findings into omens.
 - Phantom (in this build, not built yet): write and run a Playwright test for a flow of a running app (localhost or an
   allowlisted host), report what broke.
-- The Archive (in this build, not built yet): bug-history steering files and a warning hook, only on request.
+- The Archive (built): bug-history Steering file `.kiro/steering/hades-archive.md`, written
+  only on the user's confirmation through preview then `confirm`. The Hook file is not
+  written yet: hooks are paused after the spike, so nothing warns on edit yet.
+- Cerberus (built, GitHub only): posts a verdict to its pull request as one `COMMENT`
+  review, only on the user's confirmation through preview then `confirm`, with a separate
+  Write token per host (`HADES_GITHUB_WRITE_TOKEN` for github.com,
+  `HADES_GITHUB_ENTERPRISE_WRITE_TOKEN` for Enterprise Server).
 
 Dashboard (in this build, not built yet): a live monitor in its own app window, opened by the MCP
 server on the first tool call: what Hades is doing, which files it reads, and its saved results.

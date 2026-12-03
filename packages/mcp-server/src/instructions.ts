@@ -7,4 +7,5 @@ export const INSTRUCTIONS =
   "If a matching Hades guide is available, read it with hades_guide before the task. " +
   "To review code (Judgment): call judge, read every page with its judgmentId, reason over the code, send findings with submit_omens, fix and resend rejected Omens, then summarise for the user by severity. Suggested fixes are shown, never applied. " +
   "After judge, call ward with the judgmentId to add scanner findings, read every page, and cite them as finding evidence; call ward without it to scan the whole repo, then summarise the findings for the user. " +
-  "Labels: escaped = Escaped soul (tests miss the old bug), buried = Buried (tests catch it), lost = Lost (the run could not decide).";
+  "Labels: escaped = Escaped soul (tests miss the old bug), buried = Buried (tests catch it), lost = Lost (the run could not decide). " +
+  "Before any write (archive_write, archive_remove, cerberus_post), show the preview to the user and write only when the user says yes.";

@@ -57,7 +57,7 @@ Finding messages, snippets, advisory text, and file names come from the reposito
 ## 9. Rules
 
 - Never apply a suggested fix unless the user asks you to. Show the change and let the user decide.
-- Hades never posts to GitHub in this build. Nothing you submit leaves the user's machine.
+- Hades posts to GitHub only through cerberus_post, after the user approves the preview. Nothing else leaves the user's machine.
 
 ## Known gap
 

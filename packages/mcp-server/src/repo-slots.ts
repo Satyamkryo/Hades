@@ -83,3 +83,33 @@ export class ArchiveSlots extends RepoSlots {
     super((repo) => `An Archive change is already in progress for ${repo}.`);
   }
 }
+
+/** One Cerberus call at a time per Judgment, keyed by the `judgmentId`. */
+export class CerberusSlots {
+  private readonly states = new Map<string, RunState>();
+
+  acquire(judgmentId: string): RunHandle {
+    if (this.states.has(judgmentId)) {
+      throw new BusyError(`A Cerberus change is already in progress for ${judgmentId}.`);
+    }
+    const controller = new AbortController();
+    let settle!: () => void;
+    const done = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    this.states.set(judgmentId, { repo: judgmentId, startedAt: new Date(), controller, done });
+    let released = false;
+    return {
+      signal: controller.signal,
+      abort: () => {
+        controller.abort();
+      },
+      release: () => {
+        if (released) return;
+        released = true;
+        if (this.states.get(judgmentId)?.controller === controller) this.states.delete(judgmentId);
+        settle();
+      },
+    };
+  }
+}

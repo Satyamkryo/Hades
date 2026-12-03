@@ -194,7 +194,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     Test `test/pull.test.ts`: reads a pull request with 2 file pages, 2 comment pages and 1
     review page from the fake host
     - _Requirements: 15.1, 17.2, 17.6, 19.3_
-  - [ ] 9.2 `src/place.ts`: parse each file's `patch` with the engine diff parser into GitHub
+  - [x] 9.2 `src/place.ts`: parse each file's `patch` with the engine diff parser into GitHub
     hunks; place an Omen inline only when every line of its range is in one GitHub hunk on its
     side; map to `path`, `side`, `line`, `start_line`, `start_side` by the Design notes table;
     renamed files use the new name; otherwise a Body Omen with its reason; at most 50 inline in
@@ -203,7 +203,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     - _Requirements: 16.4, 16.5, 16.6_
 
 - [ ] 10. Rendering and duplicates
-  - [ ] 10.1 `src/render.ts`: the review body and comment bodies of Requirement 16 (title line,
+  - [x] 10.1 `src/render.ts`: the review body and comment bodies of Requirement 16 (title line,
     quoted summary, counts, Body Omens with reasons, the "shown, never applied" line, severity,
     title, Escaped soul badge, explanation, echo with its Source link, suggested fix in a `diff`
     fence, the derived "Prompt for AI agent" block in a collapsed section, the Markers), all
@@ -211,14 +211,14 @@ realistic GitHub responses, and a test setup check fails any request to another 
     the 60,000-character cut. Test `test/render.test.ts`: a verdict with one Omen of each severity,
     an echo and a suggested fix renders the expected bodies ending in their Markers
     - _Requirements: 16.2, 16.3, 16.7, 16.8, 4.1, 5.1, 5.3, 5.4_
-  - [ ] 10.2 `src/dedupe.ts`: collect Omen ids from Markers for this `judgmentId` in comments and
+  - [x] 10.2 `src/dedupe.ts`: collect Omen ids from Markers for this `judgmentId` in comments and
     reviews by the token's own user (from `GET /user`), or by any author with one warning when
     `GET /user` failed; the earlier review link. Test `test/dedupe.test.ts`: Omens already in the
     own user's Markers are left out
     - _Requirements: 17.1, 17.2_
 
 - [ ] 11. Cerberus preview and post (`src/cerberus.ts`)
-  - [ ] 11.1 `cerberusPreview(judgmentId)`: `findVerdictById`, the checks of Requirement 14 (pr
+  - [x] 11.1 `cerberusPreview(judgmentId)`: `findVerdictById`, the checks of Requirement 14 (pr
     Target, `pullRequest` section, Host mode, same host and project as `origin`, Omens or summary
     present), the pull request read (open only, drafts allowed; head SHA equal to the verdict's),
     the reads of 9.1, placement, rendering, duplicates; `empty: true` when nothing is new; the
@@ -226,14 +226,14 @@ realistic GitHub responses, and a test setup check fails any request to another 
     preview. Export from `src/index.ts`. Test `test/cerberus-preview.test.ts`: a `pr` verdict
     against the fake host gives the expected request body and a `previewId`
     - _Requirements: 3.1, 3.3, 3.11, 13.1, 14.2, 14.3, 15.1, 15.2, 15.3, 16.1, 17.3_
-  - [ ] 11.2 `cerberusPost(judgmentId, previewId, confirm)`: `confirm === true`, repeat the checks
+  - [x] 11.2 `cerberusPost(judgmentId, previewId, confirm)`: `confirm === true`, repeat the checks
     and reads, rebuild, `checkPreview`, then exactly one POST of the Stored preview's body; the
     review id, link and counts; a follow-up body when an earlier review exists; on timeout or
     network error the "may have been created, preview again" result; a cancelled post says
     whether the POST was sent. Test `test/cerberus-post.test.ts`: preview then post sends one
     POST to the fake host with the previewed body
     - _Requirements: 3.5, 3.6, 3.7, 13.2, 17.4, 17.5, 19.2_
-  - [ ] 11.3 Always required, Cerberus safety tests in `test/cerberus-safety.test.ts`: (1) no POST
+  - [x] 11.3 Always required, Cerberus safety tests in `test/cerberus-safety.test.ts`: (1) no POST
     without `confirm: true`, with an unknown `previewId`, or after the head SHA or comments
     changed; (2) the POST body equals the Stored preview byte for byte; (3) a second post for the
     same verdict sends no POST, and after one more accepted Omen it posts only that Omen; (4) a
@@ -243,7 +243,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     - _Requirements: 23.2.1, 23.2.2, 23.2.4, 23.2.5, 23.2.6, 18.3_
 
 - [ ] 12. Cerberus MCP tools
-  - [ ] 12.1 `packages/mcp-server` depends on `packages/cerberus`. `src/tools/cerberus-preview.ts`
+  - [x] 12.1 `packages/mcp-server` depends on `packages/cerberus`. `src/tools/cerberus-preview.ts`
     and `src/tools/cerberus-post.ts`: strict inputs (`judgmentId` and `previewId` patterns,
     `confirm` boolean), output schemas, the annotations of Requirement 20.3, descriptions that
     start with what they change, Readable summaries through `quote()` ending in one plain
@@ -254,7 +254,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     - _Requirements: 2.4, 13.3, 13.4, 20.1, 20.2, 20.3, 20.4, 6.1, 6.3_
 
 - [ ] 13. Guides and Server instructions
-  - [ ] 13.1 Write `skills/archive/SKILL.md` and `skills/cerberus/SKILL.md` (Requirement 21.2),
+  - [x] 13.1 Write `skills/archive/SKILL.md` and `skills/cerberus/SKILL.md` (Requirement 21.2),
     add `archive` and `cerberus` to the guide table, and add the write sentence to
     `INSTRUCTIONS` (under 1,500 characters with the Labels sentence). Update tests and docs that
     list the known guide names. Test (in the existing guide test file): `hades_guide` returns
@@ -262,7 +262,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     - _Requirements: 21.1, 21.2, 21.3, 21.5, 3.8, 5.2_
 
 - [ ] 14. Check scripts
-  - [ ] 14.1 `scripts/archive-check.ts` (root `npm run archive-check`), starting the built Server
+  - [x] 14.1 `scripts/archive-check.ts` (root `npm run archive-check`), starting the built Server
     over stdio: phase `write` clones `E:\demo\dayjs` with `git clone --no-hardlinks` into a
     `hades-archive-check-*` folder, records the listing (names, sizes, hashes), `git status
     --porcelain=v2` and HEAD, calls `archive_preview` and `archive_write`, compares, prints the
@@ -271,7 +271,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     HEAD, calls `archive_remove`, compares with the recording, deletes the clone and its Repo
     folder, and prints the results. `E:\demo\dayjs` is never changed. Typecheck only
     - _Requirements: 24.1_
-  - [ ] 14.2 `scripts/cerberus-check.ts` (root `npm run cerberus-check`): phase `post <repo>
+  - [x] 14.2 `scripts/cerberus-check.ts` (root `npm run cerberus-check`): phase `post <repo>
     <number>` calls `judge` on the pull request, `submit_omens` with scripted Omens (one per
     severity, one `side: "base"`, one multi-line, one outside GitHub's diff context if the diff
     allows), `cerberus_preview`, `cerberus_post`, `cerberus_preview` again (expects `empty`) and
@@ -281,13 +281,13 @@ realistic GitHub responses, and a test setup check fails any request to another 
     - _Requirements: 24.2, 24.3_
 
 - [ ] 15. Docs
-  - [ ] 15.1 Update the root `README.md`: both features, the five Tools, preview and confirm,
+  - [x] 15.1 Update the root `README.md`: both features, the five Tools, preview and confirm,
     the Write tokens and the exact fine-grained permission (plus the classic `repo` fallback for
     Enterprise Server, with its warning), keeping the three write Tools out of auto-approve, the
     git note, surface support, the known secret gap, and the Built / In this build, not built yet
     / Later status (optional items not described as available)
     - _Requirements: 22.1.1, 3.10, 5.2, 18.7, 22.2_
-  - [ ] 15.2 Update `AGENTS.md` (Features status, The Archive and Cerberus sections, the tools
+  - [x] 15.2 Update `AGENTS.md` (Features status, The Archive and Cerberus sections, the tools
     line, the safety rules with the two confirmed-write exceptions), `.kiro/steering/product.md`
     and `.kiro/steering/tech.md` (status, Write tokens, the same safety wording), and
     `THIRD_PARTY_LICENSES` only if a dependency was added

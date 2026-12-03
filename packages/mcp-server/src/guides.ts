@@ -8,6 +8,8 @@ export const GUIDES = {
   "history-question": "history-question/SKILL.md",
   "summon-and-guard": "summon-and-guard/SKILL.md",
   warding: "warding/SKILL.md",
+  archive: "archive/SKILL.md",
+  cerberus: "cerberus/SKILL.md",
 } as const;
 
 export type GuideName = keyof typeof GUIDES;

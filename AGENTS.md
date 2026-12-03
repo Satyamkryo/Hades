@@ -6,7 +6,9 @@ Everything an AI agent needs to work on this repo. Read this first.
 
 Hades is an underworld-themed code review and testing suite. It reviews code, scans it for
 quality and security problems, writes and runs UI tests against a running app, and proves
-which old bugs the current tests would miss. **It never modifies the user's code.** It
+which old bugs the current tests would miss. **It never modifies the user's code, except
+for the Archive files on the user's confirmation, and it posts nothing except a Cerberus
+review on the user's confirmation.** It
 reads the repo, comments, and suggests fixes; the user decides what to apply.
 
 Every comment is backed by evidence: the repo's git history, a scanner finding, or a test
@@ -32,12 +34,13 @@ Bitbucket (Cloud and Data Center) and Azure DevOps (Services and Server).
 
 ## Features
 
-**Status.** Built today: Judgment, Summoning (feature 2), Warding (feature 3) and
-the history tools in the MCP server.
-In this build, not built yet: the dashboard, Phantom, Cerberus (GitHub
-only) and The Archive. Later: GitLab, Bitbucket, Azure DevOps, the IDE extension, and API,
-load, UX and penetration testing. The sections below describe the intended design, not what
-works now. User-facing text never describes an unbuilt feature as available.
+**Status.** Built today: Judgment, Summoning (feature 2), Warding (feature 3),
+the history tools in the MCP server, The Archive (the Steering file; the Hook
+file is not written yet) and Cerberus (GitHub only).
+In this build, not built yet: the dashboard and Phantom. Later: GitLab, Bitbucket,
+Azure DevOps, the IDE extension, and API, load, UX and penetration testing. The sections
+below describe the intended design, not what works now. User-facing text never describes
+an unbuilt feature as available.
 
 ### 1. Review (Judgment, built)
 
@@ -148,12 +151,29 @@ code; the user copies tests into their repo if they want them there.
 Requires Playwright and a browser installed by the user (`npx playwright install chromium`).
 If missing, Hades says so with that command.
 
-### 5. Memory and warnings (The Archive, in this build, not built yet)
+### 5. Memory and warnings (The Archive, built)
 
-- Write `.kiro/steering/hades-<area>.md` with `inclusion: fileMatch` so Kiro loads an area's
-  bug history only when touching that area. Link evidence with `#[[file:...]]`. Only when the
-  user explicitly runs `remember`.
-- A `PreToolUse` hook warns before Kiro edits code with an escaped bug in its history.
+- Preview with `archive_preview`, show the whole Preview to the user, and write
+  only with `archive_write` (or remove with `archive_remove`) after the user
+  says yes in this conversation.
+- The Steering file `.kiro/steering/hades-archive.md` (`inclusion: fileMatch`)
+  holds haunted files, Escaped souls, recurring Omen themes and open Warding
+  findings in fixed wording with counts, SHAs, dates, paths, rule ids and
+  severities, and no free text from commits, Omens or Findings.
+- The Hook file `.kiro/hooks/hades-archive.json` is not written yet: hooks are
+  paused after the spike, so the Archive is the Steering file only for now and
+  nothing warns on edit yet.
+
+### 6. PR reviews (Cerberus, built, GitHub only)
+
+- Preview with `cerberus_preview`, show the whole Preview to the user, and post
+  with `cerberus_post` only after the user says yes in this conversation.
+- One `COMMENT` review per post on the verdict's own open pull request, placed
+  on GitHub's own diff hunks; anything outside one hunk goes in the review
+  body. Never approve, request changes, edit or delete.
+- Separate Write token per host: `HADES_GITHUB_WRITE_TOKEN` for github.com,
+  `HADES_GITHUB_ENTERPRISE_WRITE_TOKEN` for Enterprise Server, each sent only
+  to its own host.
 
 ### Later
 
@@ -223,7 +243,9 @@ Kiro CLI · Kiro IDE (MCP host)      Cerberus (PR reviewer)      Dashboard
 MCP tools (built): `summon(repo)`, `resurrect(repo, limit?, shas?, suggestTests?)`, `resurrection_report(repo)`,
 `ask_history(repo, file, lines?, symbol?)`, `rank_haunted(repo)`, `hades_guide(name)`,
 `judge(repo, target?, files?, page?, judgmentId?)`, `submit_omens(judgmentId, omens, summary?)`, `judgment_report(repo)`,
-`ward(repo, judgmentId?, scanners?, page?, wardId?, timeoutSeconds?)`, `ward_report(repo, wardId?, page?)`.
+`ward(repo, judgmentId?, scanners?, page?, wardId?, timeoutSeconds?)`, `ward_report(repo, wardId?, page?)`,
+`archive_preview(repo)`, `archive_write(repo, previewId, confirm)`, `archive_remove(repo, confirm)`,
+`cerberus_preview(judgmentId)`, `cerberus_post(judgmentId, previewId, confirm)`.
 In this build, not built yet:
 `phantom(url, flow?, testId?)`, `remember(repo)`.
 
@@ -245,7 +267,7 @@ In this build, not built yet:
 .kiro/                 specs, steering, hooks, settings/mcp.json  (never gitignore)
 packages/engine        pure logic, no UI, testable alone
 packages/mcp-server    thin MCP layer over the engine
-packages/cerberus      (in this build, not built yet) PR reviewer: posts reviews to GitHub
+packages/cerberus      PR reviewer: posts reviews to GitHub
 packages/mcp-server/src/dashboard  (in this build, not built yet) live monitor: activity feed,
                        local read-only dashboard server, app window
 packages/vscode-ext    omens inline in Kiro IDE (later; dropped for now)
@@ -255,12 +277,16 @@ THIRD_PARTY_LICENSES   every external tool Hades calls, with its license
 
 ## Safety rules (never break)
 
-- NEVER modify the user's real working tree. Summoning happens only in temp worktrees.
+- NEVER modify the user's real working tree, except for the Archive files on the
+  user's confirmation (`archive_write`, `archive_remove` with `confirm: true` and the
+  `previewId` from `archive_preview`). Summoning happens only in temp worktrees.
   Generated tests and reports go to `~/.hades/`, never into the repo.
 - NEVER revert test files.
 - NEVER cite a commit SHA that doesn't exist.
-- NEVER post comments to a git host unless the user explicitly runs a PR review, and only on
-  repos the user owns, their forks, or repos their own token is allowed to review.
+- NEVER post comments to a git host, except one Cerberus review on the user's
+  confirmation (`cerberus_post` with `confirm: true` and the `previewId` from
+  `cerberus_preview`), and only on repos the user owns, their forks, or repos
+  their own token is allowed to review.
 - NEVER run a Phantom (or any future scan of a running app) against a URL that is not
   localhost or on the user's allowlist of hosts they own.
 - Every test, scanner and browser run has a timeout and kills the whole process tree.

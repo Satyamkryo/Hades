@@ -86,6 +86,9 @@ export type {
 export { defaultHostBudgetLimit } from "./ask/ask-history.js";
 export type { SharedHostBudget } from "./ask/ask-history.js";
 export type { HostPullDetails, HostPullFile } from "./hosts/types.js";
+export { readHostSettings } from "./hosts/config.js";
+export { readRemoteTarget } from "./hosts/remote.js";
+export { defaultHadesHome, repoFolder } from "./home/layout.js";
 export { canonicalRoot } from "./cache/repo-id.js";
 export { ward, wardNeedsScan } from "./ward/ward.js";
 export { readWardReport } from "./ward/report.js";
@@ -174,3 +177,6 @@ export type {
   StoredArchiveContent,
   ArchivePreviewResult,
 } from "./archive/archive.js";
+export { parseHunks, parseHunksDetailed } from "./review/diff-parse.js";
+export type { DiffFile, Hunk } from "./review/diff-parse.js";
+export { agentPrompt, escapedSoul } from "./review/derive.js";

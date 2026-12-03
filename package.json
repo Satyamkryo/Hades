@@ -13,6 +13,8 @@
     "judgment-check": "tsx scripts/judgment-check.ts",
     "ward-check": "tsx scripts/ward-check.ts",
     "archive-spike": "tsx scripts/archive-spike.ts",
+    "archive-check": "tsx scripts/archive-check.ts",
+    "cerberus-check": "tsx scripts/cerberus-check.ts",
     "test:props:full": "cross-env HADES_PROPERTY_RUNS=20 HADES_PROPERTY_TIMEOUT_MS=900000 npm run test -w @hades/engine -- test/properties.test.ts test/history-properties.test.ts test/ward-properties.test.ts test/external-tools-properties.test.ts && cross-env HADES_PROPERTY_RUNS=20 HADES_PROPERTY_TIMEOUT_MS=1800000 npm run test -w @hades/engine -- test/judgment-properties.test.ts && cross-env HADES_PROPERTY_RUNS=20 HADES_PROPERTY_TIMEOUT_MS=900000 npm run test -w @hades/mcp-server -- test/properties.test.ts test/judgment-properties.test.ts test/ward-properties.test.ts"
   },
   "devDependencies": {

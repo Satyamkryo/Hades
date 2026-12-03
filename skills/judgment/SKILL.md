@@ -71,7 +71,7 @@ After `judge`, call `ward` with the `judgmentId` to add scanner Findings, read e
 ## 9. Rules
 
 - Never apply a suggested fix unless the user asks you to. Show the change and let the user decide.
-- Hades never posts to GitHub in this build. Nothing you submit leaves the user's machine.
+- Hades posts to GitHub only through cerberus_post, after the user approves the preview. Nothing else leaves the user's machine.
 - Hades does not read secret files (`.env`, key files); Omens on them are rejected.
 
 ## Known gap
