@@ -149,8 +149,15 @@ export async function ensureTool(tool: ManagedTool, opts: EnsureOpts): Promise<E
     if (installed.ok) {
       return { state: "ready", program: installed.program, version: manifest.version, downloaded: false };
     }
-    jobs.delete(key);
-    job = undefined;
+    // Another call may have replaced the job while `checkInstalled` ran: only
+    // drop the job we checked, and join the replacement instead of starting
+    // a new one.
+    if (jobs.get(key) === job) {
+      jobs.delete(key);
+      job = undefined;
+    } else {
+      job = jobs.get(key);
+    }
   }
   if (job === undefined) {
     job = startJob(tool, manifest.version, folder, opts, env);

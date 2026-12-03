@@ -7,9 +7,29 @@ import { wardingsDir } from "../src/home/layout.js";
 import { findNewestWarding, readWarding, saveWarding } from "../src/ward/report-store.js";
 import { makeRepo, type TestRepo } from "./helpers/repo.js";
 
+// Failure injection for `rename`: the first rename after the flag is set
+// fails with a retryable error so `writeAtomic` enters its retry wait.
+const renameHooks = vi.hoisted(() => ({ failNext: false as boolean }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...real,
+    rename: async (oldPath: string, newPath: string) => {
+      if (renameHooks.failNext) {
+        renameHooks.failNext = false;
+        const error = new Error("operation not permitted") as NodeJS.ErrnoException;
+        error.code = "EPERM";
+        throw error;
+      }
+      return real.rename(oldPath, newPath);
+    },
+  };
+});
+
 const repos: TestRepo[] = [];
 const homes: string[] = [];
 afterEach(() => {
+  renameHooks.failNext = false;
   for (const r of repos.splice(0)) r.cleanup();
   for (const h of homes.splice(0)) rmSync(h, { recursive: true, force: true });
 });
@@ -80,6 +100,21 @@ describe("warding report store", () => {
     expect(newest.found).toBeUndefined();
     const names = readdirSync(wardingsDir(hadesHome, repo.dir));
     expect(names.filter((n) => n.includes(".tmp-"))).toEqual([]);
+    expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
+
+    // Abort during the rename retry wait: the first rename fails with a
+    // retryable error, the abort lands in the wait, and the save aborts
+    // without publishing anything or leaving a temp file.
+    renameHooks.failNext = true;
+    const retryController = new AbortController();
+    const saving = saveWarding(hadesHome, repo.dir, report, Date.now(), retryController.signal);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    retryController.abort();
+    await expect(saving).rejects.toThrow(HadesAbortError);
+    const retryNames = readdirSync(wardingsDir(hadesHome, repo.dir));
+    expect(retryNames.filter((n) => n.includes(".tmp-"))).toEqual([]);
+    const afterAbort = await findNewestWarding(hadesHome, repo.dir);
+    expect(afterAbort.found).toBeUndefined();
     expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
   });
 });

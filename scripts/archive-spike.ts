@@ -82,7 +82,20 @@ const steering = [
 ].join("\n");
 
 function git(repo: string, args: string[]): void {
-  execFileSync("git", ["-C", repo, ...args], { stdio: ["ignore", "ignore", "pipe"] });
+  // GIT_* location overrides of the calling shell must never leak into the
+  // spike repo commands (same list as the test repo helper).
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const name of [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+  ] as const) {
+    delete env[name];
+  }
+  execFileSync("git", ["-C", repo, ...args], { stdio: ["ignore", "ignore", "pipe"], env });
 }
 
 const repo = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hades-archive-spike-")));

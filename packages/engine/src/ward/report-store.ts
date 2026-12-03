@@ -117,6 +117,12 @@ async function writeAtomic(file: string, text: string, signal?: AbortSignal): Pr
       throw new HadesAbortError();
     }
     for (let attempt = 1; ; attempt++) {
+      // An abort during the retry wait publishes nothing: remove the temp
+      // file and abort instead of renaming into place.
+      if (signal?.aborted) {
+        await rm(tmp, { force: true }).catch(() => undefined);
+        throw new HadesAbortError();
+      }
       try {
         await rename(tmp, file);
         return true;
