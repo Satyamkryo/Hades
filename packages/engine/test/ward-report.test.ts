@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ScannerExec } from "../src/runners/types.js";
+import type { ScannerExec, ScannerName } from "../src/runners/types.js";
 import { readWardReport } from "../src/ward/report.js";
 import { ward } from "../src/ward/ward.js";
 import { makeRepo, type TestRepo } from "./helpers/repo.js";
@@ -124,6 +124,60 @@ describe("readWardReport", () => {
     expect(reread.headMatches).toBe(true);
     expect(reread.wardId).toBe(page.wardId);
     expect(reread.findings.length).toBe(page.findings.length);
+    expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
+  });
+
+  it("repeats the stored run's scanners in the retry input when a scanner is pending", async () => {
+    const repo = makeRepo([
+      { message: "init", files: { "src/app.js": "const a = 1;\n", "package-lock.json": "{}\n" } },
+    ]);
+    repos.push(repo);
+    const hadesHome = mkdtempSync(path.join(os.tmpdir(), "hades-home-"));
+    homes.push(hadesHome);
+
+    const exec: ScannerExec = async () => ({
+      code: 0, timedOut: false, aborted: false, tooLarge: false, stdout: "", stderrTail: "", durationMs: 5,
+    });
+    const detect = (async (name: ScannerName) => ({
+      scanner: name,
+      status: "found" as const,
+      version: "1.0.0",
+    })) as never;
+    const resolve = (async (name: ScannerName) =>
+      name === "opengrep"
+        ? {
+            scanner: name,
+            status: "downloading" as const,
+            version: "2.1.0",
+            download: { version: "2.1.0", bytes: 10, total: 100, byOtherProcess: false },
+          }
+        : { scanner: name, status: "found" as const, version: "1.0.0" }) as never;
+
+    const page = await ward(repo.dir, { scanners: ["opengrep"] }, {
+      hadesHome,
+      exec,
+      detect,
+      resolve,
+      env: { ...process.env, HADES_AUTO_INSTALL: "off" },
+    });
+    expect(page.mode).toBe("repo");
+    expect(page.pending).toEqual(["opengrep"]);
+    expect(page.retry).toEqual({
+      tool: "ward",
+      input: { repo: repo.dir, scanners: ["opengrep"] },
+      afterSeconds: 60,
+    });
+
+    // The stored report cannot know a timeout, but it must not retry as a
+    // full run: the retry repeats the stored run's requested scanners.
+    const reread = await readWardReport(repo.dir, {}, { hadesHome });
+    expect(reread.found).toBe(true);
+    if (!reread.found) return;
+    expect(reread.retry).toEqual({
+      tool: "ward",
+      input: { repo: repo.dir, scanners: ["opengrep"] },
+      afterSeconds: 60,
+    });
     expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
   });
 });

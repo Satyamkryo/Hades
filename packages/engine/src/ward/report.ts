@@ -78,6 +78,16 @@ export async function readWardReport(
     const key = f.severity ?? "null";
     bySeverity[f.scanner][key] = (bySeverity[f.scanner][key] ?? 0) + 1;
   }
+  // A saved report can never gain scanners: retry rescans without a wardId,
+  // repeating the scanners the stored run requested. A filtered stored run
+  // must not retry as a full run of all scanners.
+  const requestedScanners = report.scanners
+    .filter((s) => s.status !== "notRequested")
+    .map((s) => s.scanner);
+  const retryInput: Record<string, unknown> =
+    requestedScanners.length > 0 && requestedScanners.length < report.scanners.length
+      ? { repo: root, scanners: requestedScanners }
+      : { repo: root };
   const wardPage: WardPage = {
     mode: "repo",
     wardId: report.wardId,
@@ -97,8 +107,7 @@ export async function readWardReport(
     incomplete: report.incomplete,
     pending: report.pending,
     ...(report.pending.length > 0
-      // A saved report can never gain scanners: retry rescans without a wardId.
-      ? { retry: { tool: "ward" as const, input: { repo: root }, afterSeconds: 60 } }
+      ? { retry: { tool: "ward" as const, input: retryInput, afterSeconds: 60 } }
       : {}),
     layoutVersion: report.layoutVersion,
     untrustedNotice: UNTRUSTED_NOTICE,

@@ -139,20 +139,29 @@ export function runCommand(cmd: string, cwd: string, opts: RunOptions): Promise<
       }, KILL_GRACE_MS);
     };
 
-    const decoder = new StringDecoder("utf8");
-    const append = (chunk: Buffer): void => {
-      // Decode with StringDecoder so a multi-byte character split across
-      // chunks is not garbled.
-      output += decoder.write(chunk);
+    // One decoder per stream: an incomplete multi-byte character at the end
+    // of a stdout chunk must not be completed with stderr bytes (or vice versa).
+    const stdoutDecoder = new StringDecoder("utf8");
+    const stderrDecoder = new StringDecoder("utf8");
+    const capOutput = (): void => {
       if (output.length > opts.excerptChars) {
         output = opts.excerptChars > 0 ? output.slice(-opts.excerptChars) : "";
       }
     };
+    // Decode with StringDecoder so a multi-byte character split across
+    // chunks is not garbled.
+    const appendStdout = (chunk: Buffer): void => {
+      output += stdoutDecoder.write(chunk);
+      capOutput();
+    };
+    const appendStderr = (chunk: Buffer): void => {
+      output += stderrDecoder.write(chunk);
+      capOutput();
+    };
     const flushDecoder = (): void => {
-      output += decoder.end();
-      if (output.length > opts.excerptChars) {
-        output = opts.excerptChars > 0 ? output.slice(-opts.excerptChars) : "";
-      }
+      output += stdoutDecoder.end();
+      output += stderrDecoder.end();
+      capOutput();
     };
 
     try {
@@ -177,8 +186,8 @@ export function runCommand(cmd: string, cwd: string, opts: RunOptions): Promise<
     }
     opts.signal?.addEventListener("abort", onAbort, { once: true });
 
-    child.stdout?.on("data", append);
-    child.stderr?.on("data", append);
+    child.stdout?.on("data", appendStdout);
+    child.stderr?.on("data", appendStderr);
     child.on("error", (e) => {
       if (opts.signal?.aborted) {
         failAbort();
