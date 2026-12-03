@@ -1,4 +1,3 @@
-import { rm } from "node:fs/promises";
 import { MANIFESTS, type ManagedTool, type ToolManifest } from "./manifest.js";
 import { installedProgram, readMarker, versionDir } from "./install.js";
 import type { PlatformKey } from "./platform.js";
@@ -15,9 +14,11 @@ export function resetInstallCheckForTests(): void {
 
 /**
  * Check a Managed copy before its first run in each process: the marker must
- * parse and match the manifest, and the program's SHA-256 must match it. A
- * failed check deletes that version folder (it holds a marker). Successes are
- * remembered for the process; the manager reinstalls at most once per process.
+ * parse and match the manifest, and the program's SHA-256 must match it.
+ * Read-only: a failed check never deletes anything; the manager or the
+ * installer removes a corrupt owned copy while holding the install lock.
+ * Successes are remembered for the process; the manager reinstalls at most
+ * once per process.
  */
 export async function checkInstalled(
   tool: ManagedTool,
@@ -42,10 +43,6 @@ export async function checkInstalled(
   if (valid) {
     checked.add(key);
     return { ok: true, program };
-  }
-  if (marker !== undefined) {
-    // A bad install is removed; the manager installs it again (once per process).
-    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
   return { ok: false, reason: "the Managed copy failed its check and was removed" };
 }

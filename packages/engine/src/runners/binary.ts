@@ -12,23 +12,18 @@ export const SCANNER_PROGRAM: Record<ScannerName, string> = {
   osv: "osv-scanner",
 };
 
-let memoized: Partial<Record<ScannerName, string>> | undefined;
-
 /**
  * The binary to run for one Scanner: the trimmed `HADES_*_PATH` value when set,
- * otherwise the program name found on `PATH`. Read once per process; use
- * `resetScannerBinariesForTests` in tests.
+ * otherwise the program name found on `PATH`. Pure in `env` (no process-wide
+ * memo): detection validates `raw` and the resolved run uses that validated
+ * path directly; use `resetScannerBinariesForTests` (no-op) in tests.
  */
 export function scannerBinary(
   name: ScannerName,
   env: NodeJS.ProcessEnv = process.env,
 ): string {
-  const cached = memoized?.[name];
-  if (cached !== undefined) return cached;
   const raw = env[SCANNER_ENV_VAR[name]]?.trim() ?? "";
-  const binary = raw === "" ? SCANNER_PROGRAM[name] : raw;
-  memoized = { ...memoized, [name]: binary };
-  return binary;
+  return raw === "" ? SCANNER_PROGRAM[name] : raw;
 }
 
 /** The raw trimmed `HADES_*_PATH` value, or "" when unset or blank. */
@@ -39,7 +34,7 @@ export function scannerPathVariable(
   return env[SCANNER_ENV_VAR[name]]?.trim() ?? "";
 }
 
-/** Forget the memoised result so a test can change `HADES_*_PATH`. */
+/** Forget the memoised result so a test can change `HADES_*_PATH`. Kept as a no-op: lookup is pure. */
 export function resetScannerBinariesForTests(): void {
-  memoized = undefined;
+  return;
 }

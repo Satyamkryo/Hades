@@ -135,14 +135,19 @@ export async function installTool(
     void touchLock(dir, now());
   }, heartbeatMs);
   try {
-    // Re-check: another process may have installed it while we waited.
+    // Re-check while holding the lock: another process may have installed it
+    // while we waited. A stale check from before the lock is re-verified here;
+    // a still-failing owned copy is removed, unmarked folders are left alone.
     const existing = await readMarker(target);
-    if (existing !== undefined && markerMatches(existing, manifest, platform, asset)) {
-      const program = installedProgram(opts.toolsDir, manifest.tool, manifest.version, asset);
-      const digest = await sha256File(program).catch(() => undefined);
-      if (digest === existing.programSha256) {
-        return { ok: true, program, versionDir: target, cached: true };
+    if (existing !== undefined) {
+      if (markerMatches(existing, manifest, platform, asset)) {
+        const program = installedProgram(opts.toolsDir, manifest.tool, manifest.version, asset);
+        const digest = await sha256File(program).catch(() => undefined);
+        if (digest === existing.programSha256) {
+          return { ok: true, program, versionDir: target, cached: true };
+        }
       }
+      await rm(target, { recursive: true, force: true }).catch(() => undefined);
     }
     await removeInstallLeftovers(dir);
     // A version folder with no marker is not ours: refuse, remove nothing.
@@ -202,13 +207,20 @@ export async function installTool(
         }
       }
       void renamed;
-      // Remove older marked versions of this tool only.
+      // Remove only recognized, marked version folders that are strictly
+      // older than the just-installed `manifest.version`. Newer versions and
+      // unrecognized directory names are preserved.
       const names = await readdir(dir).catch(() => [] as string[]);
       for (const name of names) {
         if (name === manifest.version || name.startsWith(".")) continue;
         const other = path.join(dir, name);
         const marker = await readMarker(other);
-        if (marker !== undefined && marker.tool === manifest.tool) {
+        if (
+          marker !== undefined &&
+          marker.tool === manifest.tool &&
+          marker.version === name &&
+          isOlderVersion(marker.version, manifest.version)
+        ) {
           await rm(other, { recursive: true, force: true }).catch(() => undefined);
         }
       }
@@ -236,6 +248,33 @@ function markerMatches(marker: ToolMarker, manifest: ToolManifest, platform: Pla
     marker.assetSha256 === asset.sha256 &&
     marker.program === programName(asset)
   );
+}
+
+/** Parse a dot-separated numeric version; undefined when unrecognized. */
+function parseDotVersion(version: string): number[] | undefined {
+  const parts = version.split(".");
+  if (parts.length === 0) return undefined;
+  const nums: number[] = [];
+  for (const part of parts) {
+    if (!/^\d+$/.test(part)) return undefined;
+    nums.push(Number(part));
+  }
+  return nums;
+}
+
+/** True only when `candidate` is a recognized version strictly older than `current`. */
+function isOlderVersion(candidate: string, current: string): boolean {
+  const a = parseDotVersion(candidate);
+  const b = parseDotVersion(current);
+  if (a === undefined || b === undefined) return false;
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const av = a[i] ?? 0;
+    const bv = b[i] ?? 0;
+    if (av < bv) return true;
+    if (av > bv) return false;
+  }
+  return false;
 }
 
 function randomHex(): string {

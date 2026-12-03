@@ -28,19 +28,23 @@ export interface ScannerEnvOpts {
 
 /** Default OSV offline database folder from the real environment (before redirection). */
 function defaultOsvDbDir(source: NodeJS.ProcessEnv, platform: NodeJS.Platform): string {
+  // `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY` is the `{local_db_dir}` that holds
+  // `osv-scalibr/` (`{local_db_dir}/osv-scalibr/...`). When unset, OSV-Scanner
+  // falls back to `os.UserCacheDir()` (the platform cache base), so the
+  // default here is the base itself — never a suffixed `osv-scanner` folder.
   if (platform === "win32") {
     const base = source["LOCALAPPDATA"] ?? "";
-    if (base !== "") return path.join(base, "osv-scanner");
-    return path.join(os.homedir(), "AppData", "Local", "osv-scanner");
+    if (base !== "") return base;
+    return path.join(os.homedir(), "AppData", "Local");
   }
   if (platform === "darwin") {
     const home = source["HOME"] ?? os.homedir();
-    return path.join(home, "Library", "Caches", "osv-scanner");
+    return path.join(home, "Library", "Caches");
   }
   const xdg = source["XDG_CACHE_HOME"] ?? "";
-  if (xdg !== "") return path.join(xdg, "osv-scanner");
+  if (xdg !== "") return xdg;
   const home = source["HOME"] ?? os.homedir();
-  return path.join(home, ".cache", "osv-scanner");
+  return path.join(home, ".cache");
 }
 
 function setCaseInsensitive(

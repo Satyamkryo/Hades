@@ -76,11 +76,12 @@ describe("ensureTool", () => {
     expect(first.state).toBe("downloading");
     const second = await ensureTool("gitleaks", opts);
     expect(second.state).toBe("downloading");
-    // Wait for the background job, then the same copy is ready.
+    // Wait for the background job, then the same copy is ready. A later call
+    // re-verifies the completed copy and reuses it, so it reports no new download.
     await new Promise((resolve) => setTimeout(resolve, 1500));
     const third = await ensureTool("gitleaks", { ...opts, waitMs: 5000 });
     expect(third.state).toBe("ready");
-    if (third.state === "ready") expect(third.downloaded).toBe(true);
+    if (third.state === "ready") expect(third.downloaded).toBe(false);
     expect(calls).toBe(1);
 
     // Downloads off (the default) still uses the Managed copy just installed, without fetching.

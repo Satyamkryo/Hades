@@ -24,15 +24,28 @@ async function readState(toolDir: string): Promise<LockState | undefined> {
   } catch {
     return undefined;
   }
+  const mtimeOfFile = async (): Promise<number | undefined> => {
+    try {
+      return (await stat(lockFile(toolDir))).mtimeMs;
+    } catch {
+      return undefined;
+    }
+  };
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    return { pid: -1, startedAt: 0, mtimeMs: 0 };
+    // Malformed lock content: recover based on the lock file's actual age,
+    // keeping incomplete locks in place during the grace period.
+    const mtimeMs = await mtimeOfFile();
+    if (mtimeMs === undefined) return undefined;
+    return { pid: -1, startedAt: 0, mtimeMs };
   }
   const rec = parsed as { pid?: unknown; startedAt?: unknown };
   if (typeof rec.pid !== "number" || typeof rec.startedAt !== "number") {
-    return { pid: -1, startedAt: 0, mtimeMs: 0 };
+    const mtimeMs = await mtimeOfFile();
+    if (mtimeMs === undefined) return undefined;
+    return { pid: -1, startedAt: 0, mtimeMs };
   }
   let mtimeMs = 0;
   try {

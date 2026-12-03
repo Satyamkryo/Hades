@@ -16,6 +16,29 @@ export interface UnpackSpec {
 export const MAX_ENTRY_BYTES = 512 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 
+/**
+ * IEEE CRC-32 (polynomial 0xEDB88320), matching the ZIP entry checksum.
+ * Implemented locally so ZIP verification works throughout the declared
+ * Node >=20 range without relying on `zlib.crc32`.
+ */
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(data: Buffer): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < data.length; i++) {
+    crc = CRC_TABLE[(crc ^ data[i]!) & 0xff]! ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
 function wanted(spec: UnpackSpec): Set<string> {
   const names = new Set<string>();
   for (const name of [spec.program, ...spec.keep, ...spec.licenceFiles]) {
@@ -182,7 +205,6 @@ async function unpackZip(buf: Buffer, spec: UnpackSpec, staging: string): Promis
     const compressed = buf.subarray(dataStart, dataEnd);
     const data = entry.method === 0 ? Buffer.from(compressed) : inflateRawSync(compressed);
     if (data.length !== entry.uncompressedSize) throw new Error("the zip archive entry size does not match and was refused");
-    const { crc32 } = await import("node:zlib");
     if ((crc32(data) >>> 0) !== (entry.crc >>> 0)) {
       throw new Error("the zip archive entry checksum does not match and was refused");
     }

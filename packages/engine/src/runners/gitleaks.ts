@@ -16,7 +16,12 @@ export interface GitleaksArgsOpts {
   reportPath: string;
   /** Snapshot `empty/` folder for `--gitleaks-ignore-path`. */
   emptyDir: string;
-  /** Remaining gitleaks deadline in seconds. */
+  /**
+   * Remaining gitleaks deadline in seconds. Retained for API compatibility;
+   * no `--timeout` flag is emitted (it needs gitleaks 8.30+, while the
+   * minimum is 8.19.0 where the flag exits 126). The parent runner enforces
+   * the deadline by killing the whole process tree.
+   */
   timeoutSeconds: number;
 }
 
@@ -24,10 +29,11 @@ export interface GitleaksArgsOpts {
  * Argument builder for gitleaks directory scans (snapshot and single
  * in-place Secret files). Never `detect` (spike check 4: `detect --source
  * <file>` treats the file as a git repo and starts git on it), never git
- * history, never `--config`. `--exit-code 0` makes "leaks found" exit 0,
- * so any non-zero exit is `failed`.
+ * history, never `--config`, never `--timeout`. `--exit-code 0` makes "leaks
+ * found" exit 0, so any non-zero exit is `failed`.
  */
 export function gitleaksArgs(target: string, opts: GitleaksArgsOpts): string[] {
+  void opts.timeoutSeconds;
   return [
     "dir",
     "--no-banner",
@@ -46,8 +52,6 @@ export function gitleaksArgs(target: string, opts: GitleaksArgsOpts): string[] {
     "--ignore-gitleaks-allow",
     "--gitleaks-ignore-path",
     opts.emptyDir,
-    "--timeout",
-    String(Math.max(1, Math.floor(opts.timeoutSeconds))),
     "--",
     target,
   ];

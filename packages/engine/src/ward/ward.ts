@@ -330,7 +330,7 @@ export async function ward(repo: string, input: WardInput, deps: WardDeps = {}):
         configFilesIgnored: { paths: [], more: 0 },
         findings: [] as Finding[],
         layout: [] as { from: number; to: number }[],
-        warnings: ["the pull request head is not local; fetch it to scan"],
+        warnings: ["the pull request head is not local; fetch it and call judge again for a new Judgment to scan"],
         incomplete: false,
         pending: [] as ScannerName[],
         layoutVersion: 1,
@@ -427,7 +427,7 @@ export async function ward(repo: string, input: WardInput, deps: WardDeps = {}):
       } = await runScanners(scanPlan, snap, {
         requested,
         timeoutSeconds: input.timeoutSeconds,
-        osvMode,
+        ...(osvRaw !== "invalid" ? { osvMode } : {}),
         repoRoot: root,
         hadesHome,
         ...(deps.fetch !== undefined ? { fetch: deps.fetch } : {}),
@@ -634,7 +634,7 @@ export async function ward(repo: string, input: WardInput, deps: WardDeps = {}):
     const { runs, findings: raw, warnings: runWarnings, pending: runPending } = await runScanners(plan, snap2, {
       requested: input.scanners,
       timeoutSeconds: input.timeoutSeconds,
-      osvMode,
+      ...(osvRaw !== "invalid" ? { osvMode } : {}),
       repoRoot: root,
       hadesHome,
       ...(deps.fetch !== undefined ? { fetch: deps.fetch } : {}),

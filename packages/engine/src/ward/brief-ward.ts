@@ -94,6 +94,7 @@ export async function appendWard(
     const pending = new Set<ScannerName>(stored.pending);
     for (const run of additions.runs) {
       if (!pending.has(run.scanner)) continue;
+      if (run.status === "notRequested") continue;
       const at = runs.findIndex((r) => r.scanner === run.scanner);
       if (at >= 0) runs[at] = run;
       else runs.push(run);

@@ -219,7 +219,7 @@ export async function buildWholeRepoPlan(
   if ((plan.skipped["limit"] ?? 0) > 0) {
     plan.incomplete = true;
     plan.warnings.push(
-      "the scan holds at most 20,000 files and 200 MB; the rest was skipped: call ward again with files to scan the rest",
+      "the scan holds at most 20,000 files and 200 MB; the rest was skipped and the result is incomplete; to scan a smaller scope, call judge then ward with its judgmentId",
     );
   }
   const assembled = await assembleTreeEntries(plan, repo, kept, undefined, signal);

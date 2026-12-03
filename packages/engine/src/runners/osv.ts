@@ -10,7 +10,8 @@ const osvGroupSchema = z.object({
 
 const osvEventSchema = z.object({ fixed: z.string().optional() });
 const osvRangeSchema = z.object({ events: z.array(osvEventSchema) });
-const osvAffectedSchema = z.object({ ranges: z.array(osvRangeSchema).optional() });
+const osvAffectedPackageSchema = z.object({ name: z.string().optional(), ecosystem: z.string().optional() });
+const osvAffectedSchema = z.object({ package: osvAffectedPackageSchema.optional(), ranges: z.array(osvRangeSchema).optional() });
 
 const osvVulnerabilitySchema = z.object({
   id: z.string(),
@@ -56,6 +57,7 @@ export const OSV_SCAN_FILES = [
   "requirements.txt",
   "Pipfile.lock",
   "poetry.lock",
+  "uv.lock",
   "pom.xml",
 ] as const;
 
@@ -147,7 +149,7 @@ export function parseOsvOutput(jsonText: string, _opts: ParseOsvOpts = {}): Pars
             version: pkg.package.version,
           },
           advisories,
-          fixedVersions: fixedVersions(groupVulns),
+          fixedVersions: fixedVersions(groupVulns, pkg.package.name, pkg.package.ecosystem),
         });
       }
     }
@@ -178,11 +180,24 @@ function groupSeverity(
   return null;
 }
 
-function fixedVersions(vulns: z.infer<typeof osvVulnerabilitySchema>[]): string[] {
+function fixedVersions(
+  vulns: z.infer<typeof osvVulnerabilitySchema>[],
+  pkgName: string,
+  pkgEcosystem: string,
+): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const vuln of vulns) {
     for (const affected of vuln.affected ?? []) {
+      const affectedName = affected.package?.name;
+      const affectedEcosystem = affected.package?.ecosystem;
+      if (affectedName !== undefined && affectedName !== pkgName) continue;
+      if (
+        affectedName !== undefined &&
+        affectedEcosystem !== undefined &&
+        affectedEcosystem !== pkgEcosystem
+      )
+        continue;
       for (const range of affected.ranges ?? []) {
         for (const event of range.events ?? []) {
           if (event.fixed !== undefined && !seen.has(event.fixed)) {

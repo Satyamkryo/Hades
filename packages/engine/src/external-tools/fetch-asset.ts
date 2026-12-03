@@ -49,7 +49,29 @@ export async function downloadAsset(
   const totalTimeoutMs = opts.totalTimeoutMs ?? TOTAL_TIMEOUT_MS;
   const allowed = opts.mirrorOrigin !== undefined ? [opts.mirrorOrigin.toLowerCase()] : (opts.allowedHosts ?? ALLOWED_DOWNLOAD_HOSTS);
 
+  // The total deadline starts before the first request and covers redirects
+  // plus the body. Its abort is combined with the caller's signal so neither
+  // cancellation source is dropped; the timer is cleared when done.
+  const startMs = now();
+  const deadlineMs = startMs + totalTimeoutMs;
+  const totalController = new AbortController();
+  const totalTimer = setTimeout(() => totalController.abort(), totalTimeoutMs);
+  const fetchSignal = (): AbortSignal => {
+    if (opts.signal === undefined) return totalController.signal;
+    if (typeof AbortSignal.any === "function") {
+      return AbortSignal.any([opts.signal, totalController.signal]);
+    }
+    const combined = new AbortController();
+    if (opts.signal.aborted || totalController.signal.aborted) combined.abort();
+    else {
+      opts.signal.addEventListener("abort", () => combined.abort(), { once: true });
+      totalController.signal.addEventListener("abort", () => combined.abort(), { once: true });
+    }
+    return combined.signal;
+  };
+
   const fail = async (reason: DownloadFailure, message: string): Promise<DownloadResult> => {
+    clearTimeout(totalTimer);
     await rm(partPath, { force: true }).catch(() => undefined);
     return { ok: false, reason, message };
   };
@@ -70,11 +92,15 @@ export async function downloadAsset(
     try {
       res = await doFetch(current, {
         redirect: "manual",
-        ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
+        signal: fetchSignal(),
         headers: { "user-agent": "hades", accept: "application/octet-stream" },
       });
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") {
+        if (opts.signal?.aborted) return fail("downloadFailed", "the download was aborted");
+        if (totalController.signal.aborted || now() >= deadlineMs) {
+          return fail("downloadFailed", "the download took too long");
+        }
         return fail("downloadFailed", "the download was aborted");
       }
       return fail("downloadFailed", `could not download the Scanner: ${error instanceof Error ? error.message : String(error)}`);
@@ -144,7 +170,7 @@ export async function downloadAsset(
     return fail("downloadFailed", `could not write the download: ${error instanceof Error ? error.message : String(error)}`);
   }
 
-  const deadline = now() + totalTimeoutMs;
+  const deadline = deadlineMs;
   let lastProgress = 0;
   let bytes = 0;
   try {
@@ -155,9 +181,12 @@ export async function downloadAsset(
     const reader = res.body.getReader();
     try {
       for (;;) {
-        if (opts.signal?.aborted) {
+        if (opts.signal?.aborted || totalController.signal.aborted) {
           await reader.cancel().catch(() => undefined);
           await handle.close().catch(() => undefined);
+          if (!opts.signal?.aborted && (totalController.signal.aborted || now() >= deadlineMs)) {
+            return fail("downloadFailed", "the download took too long");
+          }
           return fail("downloadFailed", "the download was aborted");
         }
         const remaining = deadline - now();
@@ -184,14 +213,23 @@ export async function downloadAsset(
         }
         if (next.done) break;
         const chunk = next.value;
-        bytes += chunk.length;
-        if (bytes > asset.size + OVERHEAD_BYTES) {
+        if (bytes + chunk.length > asset.size + OVERHEAD_BYTES) {
           await reader.cancel().catch(() => undefined);
           await handle.close().catch(() => undefined);
           return fail("downloadFailed", `the download is larger than the expected ${asset.size} bytes`);
         }
         hash.update(chunk);
-        await handle.write(chunk);
+        let offset = 0;
+        while (offset < chunk.length) {
+          const { bytesWritten } = await handle.write(chunk, offset, chunk.length - offset);
+          if (bytesWritten === 0) {
+            await reader.cancel().catch(() => undefined);
+            await handle.close().catch(() => undefined);
+            return fail("downloadFailed", "could not write the download");
+          }
+          offset += bytesWritten;
+        }
+        bytes += chunk.length;
         const t = now();
         if (opts.onBytes !== undefined && t - lastProgress >= 1000) {
           lastProgress = t;
@@ -227,5 +265,6 @@ export async function downloadAsset(
   } catch {
     // ignore
   }
+  clearTimeout(totalTimer);
   return { ok: true, bytes };
 }

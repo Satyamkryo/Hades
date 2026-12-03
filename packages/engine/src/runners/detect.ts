@@ -5,7 +5,7 @@ import { HadesAbortError } from "../errors.js";
 import { ensureTool } from "../external-tools/manager.js";
 import type { ManagedTool, ToolManifest } from "../external-tools/manifest.js";
 import { makeSecretRedactor } from "../secrets/redact.js";
-import { scannerBinary, scannerPathVariable, SCANNER_ENV_VAR, SCANNER_PROGRAM } from "./binary.js";
+import { scannerPathVariable, SCANNER_ENV_VAR, SCANNER_PROGRAM } from "./binary.js";
 import { runScanner } from "./exec.js";
 import type { ScannerExec, ScannerName, ScannerSource } from "./types.js";
 export type DetectStatus = "found" | "notInstalled" | "tooOld" | "failed";
@@ -41,11 +41,17 @@ const VERSION_ARGS: Record<ScannerName, string[]> = {
 const VERSION_TIMEOUT_MS = 10_000;
 const CACHE_TTL_MS = 60_000;
 
-let cache = new Map<ScannerName, { at: number; result: ScannerDetection }>();
+let cache = new Map<string, { at: number; result: ScannerDetection; exec: ScannerExec }>();
 
 /** Forget cached detections so tests can change binaries or versions. */
 export function resetDetectionCacheForTests(): void {
   cache = new Map();
+}
+
+function cacheKey(name: ScannerName, raw: string, platform: NodeJS.Platform): string {
+  // PATH lookup (`raw === ""`) and an explicit `HADES_*_PATH` are different
+  // configurations and must not share a cache entry.
+  return `${name}${raw}${platform}`;
 }
 
 function isExistingFile(file: string): boolean {
@@ -88,16 +94,16 @@ export async function detectScanner(
   const platform = deps.platform ?? process.platform;
   const exec = deps.exec ?? runScanner;
 
-  const cached = cache.get(name);
-  if (cached !== undefined && now() - cached.at < CACHE_TTL_MS) return cached.result;
-
   const variable = SCANNER_ENV_VAR[name];
   const raw = scannerPathVariable(name, env);
-  // Keep the memoised binary in sync for production callers.
-  scannerBinary(name, env);
+  const key = cacheKey(name, raw, platform);
+  const cached = cache.get(key);
+  if (cached !== undefined && cached.exec === exec && now() - cached.at < CACHE_TTL_MS) {
+    return cached.result;
+  }
 
   const store = (result: ScannerDetection): ScannerDetection => {
-    cache.set(name, { at: now(), result });
+    cache.set(key, { at: now(), result, exec });
     return result;
   };
 
@@ -122,6 +128,9 @@ export async function detectScanner(
       return store({ scanner: name, status: "failed", message: `${variable} could not be run` });
     }
     if (result.spawnError !== undefined) {
+      return store({ scanner: name, status: "failed", message: `${variable} could not be run` });
+    }
+    if (result.timedOut || result.tooLarge || result.code !== 0) {
       return store({ scanner: name, status: "failed", message: `${variable} could not be run` });
     }
     const version = parseVersion(result.stdout);
@@ -167,6 +176,14 @@ export async function detectScanner(
         installHint: INSTALL_HINTS[name],
       });
     }
+    return store({
+      scanner: name,
+      status: "failed",
+      message: `could not run ${program}`,
+      installHint: INSTALL_HINTS[name],
+    });
+  }
+  if (result.timedOut || result.tooLarge || result.code !== 0) {
     return store({
       scanner: name,
       status: "failed",
@@ -249,7 +266,8 @@ export async function resolveScanner(
     // A set path variable names the only copy that is ever used.
     const detection = await detect(name, { exec: opts.exec, env, now: opts.now, platform: opts.platform });
     if (detection.status === "found") {
-      return { scanner: name, status: "found", version: detection.version, program: scannerBinary(name, env), source: "env" };
+      // `raw` was validated by detection; run that exact path, not a memoized command.
+      return { scanner: name, status: "found", version: detection.version, program: raw, source: "env" };
     }
     return {
       scanner: name,
@@ -339,6 +357,15 @@ export async function resolveScanner(
     };
   }
   if (versionResult.spawnError !== undefined) {
+    return {
+      scanner: name,
+      status: "failed",
+      message: redact(`could not run the downloaded ${name}`),
+      installHint: INSTALL_HINTS[name],
+      ...(pathTooOld !== undefined ? { pathTooOld } : {}),
+    };
+  }
+  if (versionResult.timedOut || versionResult.tooLarge || versionResult.code !== 0) {
     return {
       scanner: name,
       status: "failed",

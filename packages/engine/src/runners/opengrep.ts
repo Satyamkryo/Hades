@@ -23,14 +23,9 @@ const opengrepResultSchema = z.object({
     .optional(),
 });
 
-const opengrepErrorSchema = z.object({
-  type: z.string().optional(),
-  message: z.string().optional(),
-});
-
 const opengrepOutputSchema = z.object({
-  results: z.array(opengrepResultSchema).optional(),
-  errors: z.array(opengrepErrorSchema).optional(),
+  results: z.array(z.unknown()).optional(),
+  errors: z.array(z.unknown()).optional(),
 });
 
 /**
@@ -115,10 +110,20 @@ export function parseOpengrepOutput(
   }
   const findings: RawFinding[] = [];
   let dropped = 0;
-  for (const item of result.data.results ?? []) {
+  let invalid = 0;
+  let unknownRule = 0;
+  for (const record of result.data.results ?? []) {
+    const itemResult = opengrepResultSchema.safeParse(record);
+    if (!itemResult.success) {
+      dropped += 1;
+      invalid += 1;
+      continue;
+    }
+    const item = itemResult.data;
     const ruleId = mapCheckId(item.check_id, opts.knownRuleIds);
     if (ruleId === undefined) {
       dropped += 1;
+      unknownRule += 1;
       continue;
     }
     findings.push({
@@ -135,17 +140,34 @@ export function parseOpengrepOutput(
   const warnings: string[] = [];
   const byType = new Map<string, number>();
   for (const error of result.data.errors ?? []) {
-    const key = error.type ?? error.message ?? "error";
+    const key = opengrepErrorKey(error);
     byType.set(key, (byType.get(key) ?? 0) + 1);
   }
   for (const [key, count] of byType) {
     const suffix = count > 1 ? ` (x${count})` : "";
     warnings.push(`opengrep ${key}${suffix}`.slice(0, 200));
   }
-  if (dropped > 0) {
-    warnings.push(`${dropped} opengrep result(s) did not match a known rule and were dropped`);
+  if (invalid > 0) {
+    warnings.push(`${invalid} opengrep result(s) did not parse and were dropped`);
+  }
+  if (unknownRule > 0) {
+    warnings.push(`${unknownRule} opengrep result(s) did not match a known rule and were dropped`);
   }
   return { findings, dropped, warnings };
+}
+
+/** Error `type` may be a string or, Semgrep-style, an array whose first string names it. */
+function opengrepErrorKey(record: unknown): string {
+  if (typeof record === "object" && record !== null) {
+    const { type, message } = record as { type?: unknown; message?: unknown };
+    if (typeof type === "string" && type !== "") return type;
+    if (Array.isArray(type)) {
+      const first = type.find((entry): entry is string => typeof entry === "string");
+      if (first !== undefined && first !== "") return first;
+    }
+    if (typeof message === "string" && message !== "") return message;
+  }
+  return "error";
 }
 
 /** Longest known id equal to `checkId` or a `.`-suffix of it. */

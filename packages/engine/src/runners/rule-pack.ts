@@ -1,4 +1,5 @@
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * Locate the Hades Opengrep rule pack (`packages/engine/rules/opengrep`).
@@ -9,5 +10,8 @@ import path from "node:path";
  * fixture files beside the rules are not configs.
  */
 export function rulePackDir(): string {
-  return path.resolve(import.meta.dirname, "..", "..", "rules", "opengrep");
+  // `import.meta.dirname` needs Node 20.11+; `fileURLToPath` works on the
+  // whole declared `>=20` range.
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  return path.resolve(here, "..", "..", "rules", "opengrep");
 }

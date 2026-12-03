@@ -63,4 +63,28 @@ describe("opengrep runner", () => {
     expect(findings[0]!.lines).not.toBeNull();
     expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
   });
+
+  it("keeps valid results when an error type is an array", () => {
+    const raw = JSON.stringify({
+      results: [
+        {
+          check_id: "prefix.hades.js.eval-non-literal",
+          path: "src/app.js",
+          start: { line: 1 },
+          end: { line: 2 },
+          extra: { message: "eval", severity: "ERROR" },
+        },
+      ],
+      errors: [{ type: ["PartialParsing", ["src/app.js"]], message: "partial" }],
+    });
+    const { findings, dropped, warnings } = parseOpengrepOutput(raw, {
+      knownRuleIds: ["hades.js.eval-non-literal"],
+    });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.ruleId).toBe("hades.js.eval-non-literal");
+    expect(dropped).toBe(0);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("PartialParsing");
+    expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
+  });
 });

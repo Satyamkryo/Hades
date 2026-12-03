@@ -50,14 +50,20 @@ export function makeSecretRedactor(
   const needles = collectNeedles(env, extra);
 
   function text(value: string): string {
+    const originalParts = value.split("\n");
+    const blockMask = computeBlockMask(originalParts);
     const afterExact = redactExact(value, needles);
     const parts = afterExact.split("\n");
-    return maskBlocksAndFormats(parts).join("\n");
+    if (parts.length !== originalParts.length) {
+      return maskBlocksAndFormats(parts).join("\n");
+    }
+    return applyMaskAndFormats(parts, blockMask).join("\n");
   }
 
   function lines(values: readonly string[]): string[] {
+    const blockMask = computeBlockMask(values);
     const afterExact = values.map((v) => redactExact(v, needles));
-    return maskBlocksAndFormats(afterExact);
+    return applyMaskAndFormats(afterExact, blockMask);
   }
 
   return { text, lines };
@@ -129,7 +135,7 @@ function maskBlocksAndFormats(items: readonly string[]): string[] {
     } else if (END_PRIVATE_KEY.test(rawLine)) {
       current = withCarriage(rawLine, MASK);
       for (let i = out.length - 1; i >= 0; i--) {
-        if (!KEY_MATERIAL_LINE.test(stripCarriage(out[i]!))) break;
+        if (!KEY_MATERIAL_LINE.test(stripForKeyMaterial(out[i]!))) break;
         out[i] = withCarriage(out[i]!, MASK);
       }
     } else {
@@ -142,6 +148,66 @@ function maskBlocksAndFormats(items: readonly string[]): string[] {
     out.push(current);
   }
   return out;
+}
+
+/**
+ * Which lines are private-key block lines, decided from the original input
+ * before exact-value replacement. Mirrors `maskBlocksAndFormats` (including
+ * diff-prefixed key-material above a lone END), so block-masking decisions
+ * survive `redactExact`.
+ */
+function computeBlockMask(items: readonly string[]): boolean[] {
+  const mask: boolean[] = new Array(items.length).fill(false);
+  let inBlock = false;
+  for (let idx = 0; idx < items.length; idx++) {
+    const rawLine = items[idx]!;
+    if (inBlock) {
+      mask[idx] = true;
+      if (END_PRIVATE_KEY.test(rawLine)) inBlock = false;
+    } else if (BEGIN_PRIVATE_KEY.test(rawLine)) {
+      mask[idx] = true;
+      if (!END_PRIVATE_KEY.test(rawLine)) inBlock = true;
+    } else if (END_PRIVATE_KEY.test(rawLine)) {
+      mask[idx] = true;
+      for (let i = idx - 1; i >= 0; i--) {
+        if (!KEY_MATERIAL_LINE.test(stripForKeyMaterial(items[i]!))) break;
+        mask[i] = true;
+      }
+    }
+  }
+  return mask;
+}
+
+/** Apply precomputed block decisions, then known key formats outside blocks. */
+function applyMaskAndFormats(items: readonly string[], blockMask: readonly boolean[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const rawLine = items[i]!;
+    if (blockMask[i] === true) {
+      out.push(withCarriage(rawLine, MASK));
+      continue;
+    }
+    let current = rawLine;
+    for (const pattern of KNOWN_KEY_FORMATS) {
+      pattern.lastIndex = 0;
+      current = current.replace(pattern, MASK);
+    }
+    out.push(current);
+  }
+  return out;
+}
+
+/**
+ * Line content for key-material matching: without trailing `\r` and without
+ * a single diff prefix (` ` context, `+` added, `-` removed), so key body
+ * lines inside a diff hunk are still recognized above a lone END marker.
+ */
+function stripForKeyMaterial(line: string): string {
+  const noCarriage = line.endsWith("\r") ? line.slice(0, -1) : line;
+  if (noCarriage.startsWith(" ") || noCarriage.startsWith("+") || noCarriage.startsWith("-")) {
+    return noCarriage.slice(1);
+  }
+  return noCarriage;
 }
 
 function stripCarriage(line: string): string {

@@ -121,14 +121,20 @@ describe("git is spawned in one place", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("keeps the only execFile calls in src/git/exec.ts and src/runners/exec.ts", () => {
+  it("keeps execFile only in src/git/exec.ts; runners/exec.ts uses spawn for process-group isolation", () => {
     const srcDir = path.resolve(import.meta.dirname, "..", "src");
     const users = sourceFiles(srcDir)
       .filter((file) => /\bexecFile(?:Sync)?\s*\(/.test(readFileSync(file, "utf8")))
       .map((file) => path.relative(srcDir, file).split(path.sep).join("/"))
       .sort();
-    // git/exec.ts runs git; runners/exec.ts runs the Scanner programs (by design).
-    expect(users).toEqual(["git/exec.ts", "runners/exec.ts"]);
+    // git/exec.ts runs git; runners/exec.ts runs the Scanner programs via
+    // spawn (documented `detached`, arg array, no shell) by design.
+    expect(users).toEqual(["git/exec.ts"]);
+    const runnerText = readFileSync(path.resolve(srcDir, "runners", "exec.ts"), "utf8");
+    expect(runnerText).toMatch(/\bspawn\s*\(/);
+    expect(runnerText).not.toMatch(/\bexecFile\s*\(/);
+    expect(runnerText).toMatch(/detached/);
+    expect(runnerText).toMatch(/shell:\s*false/);
   });
   it("never runs git from src/runners/exec.ts", () => {
     const text = readFileSync(path.resolve(import.meta.dirname, "..", "src", "runners", "exec.ts"), "utf8");

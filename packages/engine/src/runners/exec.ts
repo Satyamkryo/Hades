@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { HadesAbortError } from "../errors.js";
 import { killTree } from "../util/kill-tree.js";
 import type { ScannerExec } from "./types.js";
@@ -12,10 +12,17 @@ function tail(text: string, max: number): string {
 }
 
 /**
- * Run one Scanner program: `execFile` with an argument array, no shell,
- * `windowsHide`, `detached` on POSIX, an own timer that kills the whole
- * process tree, a stdout cap and a 2,048-character stderr tail.
- * Abort rejects with `HadesAbortError` after the tree is gone.
+ * Run one Scanner program with an argument array and no shell.
+ *
+ * Uses `spawn` (not `execFile`) so POSIX process-group isolation is explicit
+ * (`detached: true` is a documented `spawn` option; the child leads its own
+ * group, so `killTree(-pid)` ends the Scanner and its workers). `windowsHide`
+ * stays set; `shell` is never enabled.
+ *
+ * An own timer kills the whole process tree on timeout; a fallback resolves
+ * `timedOut` after the kill grace even when a worker inherited stdout and
+ * keeps the pipe open, so the run still ends near the deadline. Abort rejects
+ * with `HadesAbortError` after the tree is gone.
  */
 export const runScanner: ScannerExec = (binary, args, opts) =>
   new Promise((resolve, reject) => {
@@ -34,16 +41,28 @@ export const runScanner: ScannerExec = (binary, args, opts) =>
     let settled = false;
     let timer: NodeJS.Timeout | undefined;
     let graceTimer: NodeJS.Timeout | undefined;
+    let forceTimer: NodeJS.Timeout | undefined;
 
     const cleanup = (): void => {
       if (timer) clearTimeout(timer);
       if (graceTimer) clearTimeout(graceTimer);
+      if (forceTimer) clearTimeout(forceTimer);
       opts.signal?.removeEventListener("abort", onAbort);
     };
 
     const finishTooLarge = (): void => {
       if (settled) return;
       settled = true;
+      try {
+        child.stdout?.destroy();
+      } catch {
+        // Already gone.
+      }
+      try {
+        child.stderr?.destroy();
+      } catch {
+        // Already gone.
+      }
       cleanup();
       resolve({
         code: null,
@@ -56,91 +75,39 @@ export const runScanner: ScannerExec = (binary, args, opts) =>
       });
     };
 
-    const child = execFile(
-      binary,
-      args,
-      {
-        cwd: opts.cwd,
-        env: opts.env,
-        windowsHide: true,
-        maxBuffer: opts.maxStdoutBytes + 64 * 1024,
-        ...(process.platform !== "win32" ? { detached: true } : {}),
-      } as unknown as Record<string, unknown>,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (error: any, stdoutText: any, stderrText: any) => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        if (abortRequested) {
-          reject(new HadesAbortError());
-          return;
-        }
-        const combinedStderr = (stderrText ?? "") !== "" ? (stderrText as string) : stderr;
-        if (tooLarge || (error !== null && error !== undefined && /maxbuffer/i.test(error.message))) {
-          resolve({
-            code: null,
-            timedOut,
-            aborted: false,
-            tooLarge: true,
-            stdout: "",
-            stderrTail: tail(combinedStderr, STDERR_TAIL_CHARS),
-            durationMs: Date.now() - start,
-          });
-          return;
-        }
-        if (timedOut) {
-          resolve({
-            code: null,
-            timedOut: true,
-            aborted: false,
-            tooLarge: false,
-            stdout: (stdoutText as string) ?? stdout,
-            stderrTail: tail(combinedStderr, STDERR_TAIL_CHARS),
-            durationMs: Date.now() - start,
-          });
-          return;
-        }
-        if (error !== null) {
-          const err = error as NodeJS.ErrnoException & { code?: number | string };
-          if (typeof err.code === "number") {
-            // The program ran and exited non-zero: that is a result, not a spawn failure.
-            // Scanners give non-zero exits their own meaning (OSV-Scanner exits 1 when it
-            // finds vulnerabilities), so `spawnError` stays unset.
-            resolve({
-              code: err.code,
-              timedOut: false,
-              aborted: false,
-              tooLarge: false,
-              stdout: (stdoutText as string) ?? "",
-              stderrTail: tail(combinedStderr, STDERR_TAIL_CHARS),
-              durationMs: Date.now() - start,
-            });
-            return;
-          }
-          // Spawn failure (including ENOENT) or killed: no exit code.
-          resolve({
-            code: null,
-            timedOut: false,
-            aborted: false,
-            tooLarge: false,
-            spawnError: err.message,
-            stdout: (stdoutText as string) ?? "",
-            stderrTail: tail(combinedStderr, STDERR_TAIL_CHARS),
-            durationMs: Date.now() - start,
-          });
-          return;
-        }
-        resolve({
-          code: 0,
-          timedOut: false,
-          aborted: false,
-          tooLarge: false,
-          stdout: (stdoutText as string) ?? "",
-          stderrTail: tail(combinedStderr, STDERR_TAIL_CHARS),
-          durationMs: Date.now() - start,
-        });
-      },
-    );
+    const finishTimedOut = (): void => {
+      if (settled) return;
+      settled = true;
+      try {
+        child.stdout?.destroy();
+      } catch {
+        // Already gone.
+      }
+      try {
+        child.stderr?.destroy();
+      } catch {
+        // Already gone.
+      }
+      cleanup();
+      resolve({
+        code: null,
+        timedOut: true,
+        aborted: false,
+        tooLarge: false,
+        stdout,
+        stderrTail: tail(stderr, STDERR_TAIL_CHARS),
+        durationMs: Date.now() - start,
+      });
+    };
+
+    const child = spawn(binary, args, {
+      cwd: opts.cwd,
+      env: opts.env,
+      windowsHide: true,
+      shell: false,
+      stdio: ["ignore", "pipe", "pipe"],
+      ...(process.platform !== "win32" ? { detached: true } : {}),
+    });
 
     child.stdout?.on("data", (chunk: Buffer) => {
       if (settled || abortRequested) return;
@@ -150,17 +117,15 @@ export const runScanner: ScannerExec = (binary, args, opts) =>
       if (!tooLarge && stdoutBytes > opts.maxStdoutBytes) {
         tooLarge = true;
         if (timer) clearTimeout(timer);
+        if (forceTimer) clearTimeout(forceTimer);
         if (child.pid !== undefined) killTree(child.pid);
         graceTimer = setTimeout(() => {
           try {
             child.kill("SIGKILL");
           } catch {
-            // Already gone; the execFile callback still ends the run.
+            // Already gone.
           }
         }, KILL_GRACE_MS);
-        // Resolve quickly without waiting for the full grace period when the
-        // callback already fired; otherwise the callback resolves on exit.
-        // If the child ignores the kill, fall back to the callback path.
         setTimeout(() => {
           if (!settled) finishTooLarge();
         }, KILL_GRACE_MS);
@@ -170,8 +135,80 @@ export const runScanner: ScannerExec = (binary, args, opts) =>
       stderr += chunk.toString("utf8");
       if (stderr.length > STDERR_TAIL_CHARS * 4) stderr = tail(stderr, STDERR_TAIL_CHARS * 4);
     });
-    child.on("error", () => {
-      // Delivered through the execFile callback; nothing to do here.
+    child.on("error", (err: NodeJS.ErrnoException) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (abortRequested) {
+        reject(new HadesAbortError());
+        return;
+      }
+      resolve({
+        code: null,
+        timedOut: false,
+        aborted: false,
+        tooLarge: false,
+        spawnError: err.message,
+        stdout,
+        stderrTail: tail(stderr, STDERR_TAIL_CHARS),
+        durationMs: Date.now() - start,
+      });
+    });
+
+    child.on("close", (code: number | null) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (abortRequested) {
+        reject(new HadesAbortError());
+        return;
+      }
+      if (tooLarge) {
+        resolve({
+          code: null,
+          timedOut,
+          aborted: false,
+          tooLarge: true,
+          stdout: "",
+          stderrTail: tail(stderr, STDERR_TAIL_CHARS),
+          durationMs: Date.now() - start,
+        });
+        return;
+      }
+      if (timedOut) {
+        resolve({
+          code: null,
+          timedOut: true,
+          aborted: false,
+          tooLarge: false,
+          stdout,
+          stderrTail: tail(stderr, STDERR_TAIL_CHARS),
+          durationMs: Date.now() - start,
+        });
+        return;
+      }
+      if (code === null) {
+        resolve({
+          code: null,
+          timedOut: false,
+          aborted: false,
+          tooLarge: false,
+          spawnError: `could not run ${binary}`,
+          stdout,
+          stderrTail: tail(stderr, STDERR_TAIL_CHARS),
+          durationMs: Date.now() - start,
+        });
+        return;
+      }
+      resolve({
+        code,
+        timedOut: false,
+        aborted: false,
+        tooLarge: false,
+        stdout,
+        stderrTail: tail(stderr, STDERR_TAIL_CHARS),
+        durationMs: Date.now() - start,
+      });
     });
 
     timer = setTimeout(() => {
@@ -185,12 +222,18 @@ export const runScanner: ScannerExec = (binary, args, opts) =>
           // Already gone.
         }
       }, KILL_GRACE_MS);
+      // A worker that inherited stdout can keep the pipe open after the kill;
+      // still end the run near the deadline instead of waiting for `close`.
+      forceTimer = setTimeout(() => {
+        if (!settled) finishTimedOut();
+      }, KILL_GRACE_MS);
     }, opts.timeoutMs);
 
     function onAbort(): void {
       if (settled) return;
       abortRequested = true;
       if (timer) clearTimeout(timer);
+      if (forceTimer) clearTimeout(forceTimer);
       if (child.pid !== undefined) killTree(child.pid);
       graceTimer = setTimeout(() => {
         try {
