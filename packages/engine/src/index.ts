@@ -108,3 +108,29 @@ export type { EnsureResult, EnsureOpts } from "./external-tools/manager.js";
 export { installTool } from "./external-tools/install.js";
 export { checkInstalled, resetInstallCheckForTests } from "./external-tools/verify.js";
 export { findingDedupeKey } from "./ward/finding.js";
+export {
+  PREVIEW_ID,
+  isPreviewId,
+  assertPreviewId,
+  canonicalJson,
+  previewIdForCanonical,
+  previewIdForContent,
+} from "./confirm/preview-id.js";
+export {
+  PREVIEW_TTL_MS,
+  MAX_STORED_PREVIEWS,
+  buildPreview,
+  savePreview,
+  loadPreview,
+  checkPreview,
+} from "./confirm/preview-store.js";
+export type { StoredPreview, PreviewLookup, PreviewCheck } from "./confirm/preview-store.js";
+export {
+  ARCHIVE_STEERING_MARKER,
+  ARCHIVE_HOOK_MARKER,
+  buildCommentMarker,
+  buildReviewMarker,
+  parseMarker,
+} from "./confirm/markers.js";
+export type { ParsedMarker } from "./confirm/markers.js";
+export { QUOTED_LABEL, escapeMarkdownText, fenceForCode, fencedDiff } from "./confirm/markdown.js";

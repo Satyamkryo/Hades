@@ -1,6 +1,8 @@
 const MONITORED = [
   "GITHUB_TOKEN",
   "HADES_GITHUB_ENTERPRISE_TOKEN",
+  "HADES_GITHUB_WRITE_TOKEN",
+  "HADES_GITHUB_ENTERPRISE_WRITE_TOKEN",
   "HADES_GITHUB_API_URL",
   "HADES_GIT_PATH",
   "HADES_LLM_BASE_URL",
@@ -33,12 +35,18 @@ export function cleanEnv(env: NodeJS.ProcessEnv = process.env): string[] {
 
 /**
  * Non-empty secret values for redaction (`GITHUB_TOKEN`, `HADES_GITHUB_ENTERPRISE_TOKEN`,
- * `HADES_LLM_API_KEY`). `HADES_GITHUB_API_URL` and `HADES_GIT_PATH` are watched for unexpanded
- * values but are not secrets, so they are never redacted.
+ * the two Write tokens, `HADES_LLM_API_KEY`). `HADES_GITHUB_API_URL` and `HADES_GIT_PATH` are
+ * watched for unexpanded values but are not secrets, so they are never redacted.
  */
 export function secrets(env: NodeJS.ProcessEnv = process.env): string[] {
   const out: string[] = [];
-  for (const name of ["GITHUB_TOKEN", "HADES_GITHUB_ENTERPRISE_TOKEN", "HADES_LLM_API_KEY"] as const) {
+  for (const name of [
+    "GITHUB_TOKEN",
+    "HADES_GITHUB_ENTERPRISE_TOKEN",
+    "HADES_GITHUB_WRITE_TOKEN",
+    "HADES_GITHUB_ENTERPRISE_WRITE_TOKEN",
+    "HADES_LLM_API_KEY",
+  ] as const) {
     const value = env[name];
     if (value !== undefined && value !== "") out.push(value);
   }

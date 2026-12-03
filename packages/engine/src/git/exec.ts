@@ -79,7 +79,9 @@ export function gitEnvironment(
       REPOSITORY_ENV_OVERRIDES.has(matchedName) ||
       matchedName === "HADES_LLM_API_KEY" ||
       matchedName === "GITHUB_TOKEN" ||
-      matchedName === "HADES_GITHUB_ENTERPRISE_TOKEN"
+      matchedName === "HADES_GITHUB_ENTERPRISE_TOKEN" ||
+      matchedName === "HADES_GITHUB_WRITE_TOKEN" ||
+      matchedName === "HADES_GITHUB_ENTERPRISE_WRITE_TOKEN"
     ) {
       delete env[name];
     }

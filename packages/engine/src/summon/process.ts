@@ -62,6 +62,8 @@ export function testCommandEnv(
       key === "HADES_LLM_API_KEY" ||
       key === "GITHUB_TOKEN" ||
       key === "HADES_GITHUB_ENTERPRISE_TOKEN" ||
+      key === "HADES_GITHUB_WRITE_TOKEN" ||
+      key === "HADES_GITHUB_ENTERPRISE_WRITE_TOKEN" ||
       key === "GIT_DIR" ||
       key === "GIT_WORK_TREE"
     ) {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeSecretRedactor } from "../src/secrets/redact.js";
+import { makeSecretRedactor, SECRET_ENV_NAMES } from "../src/secrets/redact.js";
 
 describe("makeSecretRedactor", () => {
   beforeEach(() => {
@@ -112,5 +112,20 @@ describe("makeSecretRedactor", () => {
     const redactor = makeSecretRedactor({});
     expect(redactor.lines([body, "-----END RSA PRIVATE KEY-----"])).toEqual(["***", "***"]);
     expect(redactor.text([` ${"B".repeat(20)}`, body, "-----END RSA PRIVATE KEY-----"].join("\n"))).not.toContain("A");
+  });
+
+  it("removes the Cerberus write token values", () => {
+    // Both planted values are built at run time from parts, never stored as one literal.
+    const writeToken = ["planted", "write", "token", "9f3a"].join("-") + "q7w2";
+    const enterpriseWriteToken = ["planted", "ghe", "write", "4bd1"].join("-") + "z8x0";
+    expect(SECRET_ENV_NAMES).toContain("HADES_GITHUB_WRITE_TOKEN");
+    expect(SECRET_ENV_NAMES).toContain("HADES_GITHUB_ENTERPRISE_WRITE_TOKEN");
+    const redactor = makeSecretRedactor({
+      HADES_GITHUB_WRITE_TOKEN: writeToken,
+      HADES_GITHUB_ENTERPRISE_WRITE_TOKEN: enterpriseWriteToken,
+    });
+    const out = redactor.text(`post with ${writeToken} and ${enterpriseWriteToken} done`);
+    expect(out).not.toContain(writeToken);
+    expect(out).not.toContain(enterpriseWriteToken);
   });
 });
