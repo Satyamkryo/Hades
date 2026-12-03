@@ -11,6 +11,13 @@ export interface GitResult {
   code: number;
 }
 
+/** Like `GitResult`, but stdout is a Buffer (for `cat-file --batch` blobs). */
+export interface GitBufferResult {
+  stdout: Buffer;
+  stderr: string;
+  code: number;
+}
+
 export interface RunGitOptions {
   /** Return the result instead of throwing GitError on a non-zero exit. */
   allowFail?: boolean;
@@ -117,23 +124,46 @@ function rejectAfterExit(child: ChildProcess, reject: () => void): void {
  * English output for parsing.
  */
 export function runGit(cwd: string, args: string[], opts: RunGitOptions = {}): Promise<GitResult> {
+  return runGitInner(cwd, args, opts, "utf8");
+}
+
+/**
+ * Same code path as `runGit`, but stdout is a Buffer (for `cat-file --batch`
+ * on binary-safe content). Shares the call counter, index-file checks, abort
+ * handling and error mapping with `runGit`.
+ */
+export function runGitBuffer(
+  cwd: string,
+  args: string[],
+  opts: RunGitOptions = {},
+): Promise<GitBufferResult> {
+  return runGitInner(cwd, args, opts, "buffer");
+}
+
+function runGitInner(
+  cwd: string,
+  args: string[],
+  opts: RunGitOptions,
+  encoding: "utf8" | "buffer",
+): Promise<GitResult> & Promise<GitBufferResult> {
   // Refused before anything runs; a refused call is not counted as a git call.
   let indexFile: string | undefined;
   if (opts.indexFile !== undefined) {
     try {
       indexFile = checkedIndexFile(opts.indexFile);
     } catch (error) {
-      return Promise.reject(error);
+      return Promise.reject(error) as Promise<GitResult> & Promise<GitBufferResult>;
     }
   }
   gitCalls += 1;
-  if (opts.signal?.aborted) return Promise.reject(new HadesAbortError());
+  if (opts.signal?.aborted)
+    return Promise.reject(new HadesAbortError()) as Promise<GitResult> & Promise<GitBufferResult>;
   let binary: string;
   try {
     // Throws HadesConfigError for an invalid HADES_GIT_PATH, before anything runs.
     binary = gitBinary();
   } catch (error) {
-    return Promise.reject(error);
+    return Promise.reject(error) as Promise<GitResult> & Promise<GitBufferResult>;
   }
   return new Promise((resolve, reject) => {
     const child = execFile(
@@ -143,33 +173,42 @@ export function runGit(cwd: string, args: string[], opts: RunGitOptions = {}): P
         cwd,
         maxBuffer: 64 * 1024 * 1024,
         windowsHide: true,
+        encoding,
         env:
           indexFile === undefined
             ? gitEnvironment()
             : { ...gitEnvironment(), GIT_INDEX_FILE: indexFile },
         ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
       },
-      (error, stdout, stderr) => {
+      (
+        error: unknown,
+        stdout: unknown,
+        stderr: unknown,
+      ) => {
         if (opts.signal?.aborted) {
           rejectAfterExit(child, () => reject(new HadesAbortError()));
           return;
         }
         const command = `git ${args.join(" ")}`;
+        const stderrText = (
+          typeof stderr === "string" ? stderr : (stderr as Buffer | undefined)?.toString("utf8") ?? ""
+        );
         if (!error) {
-          resolve({ stdout, stderr, code: 0 });
+          resolve({ stdout: stdout as never, stderr: stderrText, code: 0 });
           return;
         }
-        const code = typeof error.code === "number" ? error.code : null;
+        const err = error as NodeJS.ErrnoException & { code?: number | string };
+        const code = typeof err.code === "number" ? err.code : null;
         if (code === null) {
           // Spawn failure (git missing), buffer overflow, etc. Never "allowed".
-          reject(new GitError(command, null, `${error.message}\n${stderr}`));
+          reject(new GitError(command, null, `${err.message}\n${stderrText}`));
           return;
         }
         if (opts.allowFail) {
-          resolve({ stdout, stderr, code });
+          resolve({ stdout: stdout as never, stderr: stderrText, code });
           return;
         }
-        reject(new GitError(command, code, stderr));
+        reject(new GitError(command, code, stderrText));
       },
     );
     if (opts.input !== undefined) {
@@ -181,5 +220,5 @@ export function runGit(cwd: string, args: string[], opts: RunGitOptions = {}): P
         stdin.end(opts.input);
       }
     }
-  });
+  }) as Promise<GitResult> & Promise<GitBufferResult>;
 }

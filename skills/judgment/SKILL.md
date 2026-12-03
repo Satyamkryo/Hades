@@ -64,7 +64,11 @@ Call `submit_omens` with the `judgmentId`, your Omens and an optional `summary` 
 
 Summarise for the user: counts by severity first, then the critical and warning Omens (file, lines, title, and whether an Escaped soul is involved). `judgment_report` shows the latest saved verdict again later without judging again.
 
-## 8. Rules
+## 8. Scanner findings
+
+After `judge`, call `ward` with the `judgmentId` to add scanner Findings, read every page, and cite them as `finding` evidence with `{ kind: "finding", id }`. The Omen still anchors on shown lines of its own `file`: its `file` must equal the Finding's `file`, except for OSV Findings (whose lockfile usually has no shown lines), which may be cited from any file. A Finding is evidence to check, not a verdict: verify it in the code before you cite it. Findings with `inDiff: false` are outside the judged lines and cannot be cited; mention them in the walkthrough `summary` instead.
+
+## 9. Rules
 
 - Never apply a suggested fix unless the user asks you to. Show the change and let the user decide.
 - Hades never posts to GitHub in this build. Nothing you submit leaves the user's machine.

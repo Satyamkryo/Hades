@@ -52,7 +52,8 @@ export async function readLatestVerdict(
     let evidence: StoredEvidenceRef[] | undefined = stored.evidence;
     if (existing !== undefined && evidence !== undefined) {
       evidence = evidence.filter((ref) => {
-        const keep = ref.kind === "echo" || ref.kind === "haunted" || existing.has(ref.sha);
+        if (ref.kind === "echo" || ref.kind === "haunted" || ref.kind === "finding") return true;
+        const keep = existing.has(ref.sha);
         if (!keep) dropped++;
         return keep;
       });

@@ -1,0 +1,19 @@
+rules:
+  - id: hades.js.post-message-wildcard
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      postMessage with target origin star sends the message to any site that listens.
+      Pass the exact expected origin instead.
+    patterns:
+      - pattern-regex: 'postMessage\(.*[''"]\*[''"]'
+    metadata:
+      cwe:
+        - "CWE-345"
+      owasp:
+        - "A08:2021 Software and Data Integrity Failures"
+      references:
+        - https://cwe.mitre.org/data/definitions/345.html
+        - https://owasp.org/Top10/A08_2021-Software_and_Data_Integrity_Failures/
+      author: hades
+      rule-version: 1

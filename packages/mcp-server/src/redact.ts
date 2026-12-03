@@ -1,4 +1,4 @@
-import { redact } from "@hades/engine";
+import type { SecretRedactor } from "@hades/engine";
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null) return false;
@@ -7,19 +7,12 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Walk plain objects and arrays and apply the engine's `redact` for each
- * secret to every string. Returns a new value; the input is not mutated.
+ * Walk plain objects and arrays and apply the Shared helper's string form to
+ * every string. Returns a new value; the input is not mutated.
  */
-export function redactDeep<T>(value: T, secretList: string[]): T {
-  const apply = (text: string): string => {
-    let out = text;
-    for (const secret of secretList) {
-      if (secret !== "") out = redact(out, secret);
-    }
-    return out;
-  };
+export function redactDeep<T>(value: T, redactor: SecretRedactor): T {
   const walk = (node: unknown): unknown => {
-    if (typeof node === "string") return apply(node);
+    if (typeof node === "string") return redactor.text(node);
     if (Array.isArray(node)) return node.map(walk);
     if (isPlainObject(node)) {
       const out: Record<string, unknown> = {};

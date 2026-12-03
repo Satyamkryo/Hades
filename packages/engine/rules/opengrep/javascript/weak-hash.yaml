@@ -1,0 +1,19 @@
+rules:
+  - id: hades.js.weak-hash
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      md5 and sha1 are broken for security uses such as passwords and integrity checks.
+      Use sha256 or stronger instead.
+    patterns:
+      - pattern-regex: 'createHash\(["''](md5|sha1)["'']\)'
+    metadata:
+      cwe:
+        - "CWE-328"
+      owasp:
+        - "A02:2021 Cryptographic Failures"
+      references:
+        - https://cwe.mitre.org/data/definitions/328.html
+        - https://owasp.org/Top10/A02_2021-Cryptographic_Failures/
+      author: hades
+      rule-version: 1

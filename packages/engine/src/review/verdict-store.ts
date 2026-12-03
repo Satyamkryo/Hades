@@ -261,7 +261,7 @@ async function readCurrent(file: string, expectedId: string): Promise<VerdictV1 
 }
 
 /** Write `file` atomically: a temporary file in the same folder, then `rename`, retried on Windows locks. */
-async function writeAtomic(file: string, text: string): Promise<boolean> {
+export async function writeAtomic(file: string, text: string): Promise<boolean> {
   const tmp = `${file}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
   try {
     await writeFile(tmp, text, { encoding: "utf8", flag: "wx" });
@@ -364,6 +364,33 @@ function newVerdict(brief: StoredBriefV1, nowIso: string): VerdictV1 {
 }
 
 /**
+ * Run `fn` inside the Judgment lock: in-process serialisation plus the
+ * `verdicts/<id>.lock` file (retry every 50 ms up to 10 s; a lock older than
+ * 30 s whose owner is dead may be removed once). Moved out of `updateVerdict`
+ * unchanged so Warding can reuse the same lock for its `ward` section.
+ */
+export async function withJudgmentLock<T>(
+  hadesHome: string,
+  repo: string,
+  judgmentId: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const dir = verdictsDir(hadesHome, repo);
+  const file = verdictFile(hadesHome, repo, judgmentId);
+  assertOutsideRepo(repo, file);
+  return inChain(file, async () => {
+    await mkdir(dir, { recursive: true });
+    const lock = path.join(dir, `${judgmentId}.lock`);
+    const token = await acquireLock(lock);
+    try {
+      return await fn();
+    } finally {
+      await releaseLock(lock, token);
+    }
+  });
+}
+
+/**
  * Add Omens to the verdict of a Judgment (Requirement 13). Calls for one `judgmentId` run one at
  * a time: in this process through a promise chain, across processes through a lock file
  * `verdicts/<id>.lock` (retry every 50 ms up to 10 s; a lock older than 30 s is stale and
@@ -419,21 +446,15 @@ export async function updateVerdict<T>(
     return { verdict, added, path: saved ? file : null, saved, value: computed.value, warnings };
   };
 
-  return inChain(file, async () => {
-    try {
-      await mkdir(dir, { recursive: true });
-    } catch {
-      // No folder, no lock and no save: validate anyway and report the Omens as not saved.
-      const result = await run(null, false);
-      return { ...result, path: null, saved: false, warnings: [...result.warnings, "the verdict could not be saved; the accepted Omens are not stored"] };
-    }
-    const lock = path.join(dir, `${brief.judgmentId}.lock`);
-    const token = await acquireLock(lock);
-    try {
-      return await run(await readCurrent(file, brief.judgmentId), true);
-    } finally {
-      await releaseLock(lock, token);
-    }
+  try {
+    await mkdir(dir, { recursive: true });
+  } catch {
+    // No folder, no lock and no save: validate anyway and report the Omens as not saved.
+    const result = await run(null, false);
+    return { ...result, path: null, saved: false, warnings: [...result.warnings, "the verdict could not be saved; the accepted Omens are not stored"] };
+  }
+  return withJudgmentLock(hadesHome, brief.repo, brief.judgmentId, async () => {
+    return run(await readCurrent(file, brief.judgmentId), true);
   });
 }
 

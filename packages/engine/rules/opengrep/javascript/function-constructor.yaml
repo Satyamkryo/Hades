@@ -1,0 +1,26 @@
+rules:
+  - id: hades.js.function-constructor
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      The Function constructor compiles its arguments into a new function, like eval().
+      A non-literal argument lets input become code. Build the function directly or
+      dispatch through a fixed lookup instead.
+    patterns:
+      - pattern-either:
+          - pattern: new Function(...)
+          - pattern: Function(...)
+      - pattern-not: new Function("...")
+      - pattern-not: Function("...")
+      - pattern-not: new Function('...')
+      - pattern-not: Function('...')
+    metadata:
+      cwe:
+        - "CWE-95"
+      owasp:
+        - "A03:2021 Injection"
+      references:
+        - https://cwe.mitre.org/data/definitions/95.html
+        - https://owasp.org/Top10/A03_2021-Injection/
+      author: hades
+      rule-version: 1

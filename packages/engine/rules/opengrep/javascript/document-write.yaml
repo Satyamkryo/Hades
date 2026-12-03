@@ -1,0 +1,26 @@
+rules:
+  - id: hades.js.document-write
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      document.write and document.writeln parse their argument as HTML, so a non-literal
+      argument lets input become markup and script. Build DOM nodes with textContent
+      instead.
+    patterns:
+      - pattern-either:
+          - pattern: document.write(...)
+          - pattern: document.writeln(...)
+      - pattern-not: document.write("...")
+      - pattern-not: document.write('...')
+      - pattern-not: document.writeln("...")
+      - pattern-not: document.writeln('...')
+    metadata:
+      cwe:
+        - "CWE-79"
+      owasp:
+        - "A03:2021 Injection"
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://owasp.org/Top10/A03_2021-Injection/
+      author: hades
+      rule-version: 1

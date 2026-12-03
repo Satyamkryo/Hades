@@ -4,6 +4,7 @@ import {
   HadesAbortError,
   HadesConfigError,
   judge,
+  makeSecretRedactor,
   validateRepo,
   type JudgeInput,
   type JudgmentPage,
@@ -13,7 +14,6 @@ import {
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { RESULT_MAX_BYTES, shapeJudgmentPage } from "../budget.js";
-import { secrets } from "../env.js";
 import type { JudgmentSlots } from "../judgment-slot.js";
 import { log } from "../log.js";
 import { createJudgmentProgressSink } from "../progress.js";
@@ -165,7 +165,7 @@ export function registerJudge(server: McpServer, deps: ServerDeps, judgmentSlots
             for (const warning of result.warnings.slice(0, 5)) lines.push(`Warning: ${quote(warning, 200)}`);
             return { data, summary: lines.join("\n") };
           }
-          const shaped = shapeJudgmentPage(result, secrets(env));
+          const shaped = shapeJudgmentPage(result, makeSecretRedactor(env));
           return { data: shaped, summary: summarize(shaped, name) };
         };
 

@@ -1,18 +1,19 @@
 import fc from "fast-check";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { DiffFile, DiffLine, Hunk } from "../src/review/diff-parse.js";
-import { makeRedactor } from "../src/review/redact-brief.js";
+import { makeSecretRedactor } from "../src/secrets/redact.js";
 import { redactFiles, redactHunks, redactLines } from "../src/review/redact-lines.js";
 
-const ghToken = `ghp_${"a1B2".repeat(9)}`; // 36 characters after the prefix
-const awsKey = "AKIAIOSFODNN7EXAMPLE";
-const skKey = `sk-${"x9Y8".repeat(8)}`;
-const patToken = `github_pat_${"Ab1_".repeat(8)}`;
+// Key-shaped values are built at run time from parts, never stored as one literal.
+const ghToken = ["gh", "p_"].join("") + "a1B2".repeat(9);
+const awsKey = ["AK", "IA"].join("") + ["IOSF", "ODNN", "7EXA", "MPLE"].join("");
+const skKey = ["sk", "-"].join("") + "x9Y8".repeat(8);
+const patToken = ["github", "_pat_"].join("") + "Ab1_".repeat(8);
 
 const added = (text: string, n: number): DiffLine => ({ kind: "added", text, new: n });
 const text = (lines: DiffLine[]): string[] => lines.map((l) => l.text);
 
-const redact = makeRedactor({});
+const redact = makeSecretRedactor({});
 
 describe("redactLines", () => {
   it("leaves ordinary code alone", () => {
@@ -31,7 +32,7 @@ describe("redactLines", () => {
   });
 
   it("removes the Host tokens and the LLM key of the given environment exactly (not process.env)", () => {
-    const redactor = makeRedactor({
+    const redactor = makeSecretRedactor({
       GITHUB_TOKEN: "plain-token-value-1",
       HADES_GITHUB_ENTERPRISE_TOKEN: "enterprise-value-2",
       HADES_LLM_API_KEY: "my-llm-key-3",
@@ -112,7 +113,7 @@ describe("redactLines", () => {
     const out = redactLines([
       { kind: "context", text: "function unrelated() {}", base: 1, new: 1 },
       { kind: "context", text: "MIIEowIBAAKCAQEAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", base: 2, new: 2 },
-      { kind: "context", text: "Proc-Type: 4,ENCRYPTED", base: 3, new: 3 }, // header-like line above the body
+      { kind: "context", text: "Proc-Type: 4,ENCRYPTED", base: 3, new: 3 },
       { kind: "context", text: "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", base: 4, new: 4 },
       { kind: "context", text: "-----END RSA PRIVATE KEY-----", base: 5, new: 5 },
       { kind: "context", text: "after", base: 6, new: 6 },
@@ -144,7 +145,7 @@ describe("redactLines", () => {
         expect(out.map((l) => [l.kind, l.base, l.new])).toEqual(lines.map((l) => [l.kind, l.base, l.new]));
         for (const l of out) {
           expect(l.text.includes("\n")).toBe(false);
-          expect(l.text).not.toContain("PRIVATE KEY-----"); // no marker line survives
+          expect(l.text).not.toContain("PRIVATE KEY-----");
           expect(l.text).not.toContain(ghToken);
           expect(l.text).not.toContain(awsKey);
         }
@@ -186,6 +187,6 @@ describe("redactHunks and redactFiles", () => {
     expect(out[0]).toMatchObject({ path: "a.ts", untracked: true, additions: 1 });
     expect(text(out[0]!.hunks[0]!.lines)).toEqual(["k=***"]);
     expect(out[1]).toBe(noHunks);
-    expect(withHunks.hunks[0]!.lines[0]!.text).toContain(ghToken); // input untouched
+    expect(withHunks.hunks[0]!.lines[0]!.text).toContain(ghToken);
   });
 });

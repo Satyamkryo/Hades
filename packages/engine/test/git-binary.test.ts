@@ -121,11 +121,18 @@ describe("git is spawned in one place", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("keeps the only execFile call in src/git/exec.ts", () => {
+  it("keeps the only execFile calls in src/git/exec.ts and src/runners/exec.ts", () => {
     const srcDir = path.resolve(import.meta.dirname, "..", "src");
     const users = sourceFiles(srcDir)
       .filter((file) => /\bexecFile(?:Sync)?\s*\(/.test(readFileSync(file, "utf8")))
-      .map((file) => path.relative(srcDir, file).split(path.sep).join("/"));
-    expect(users).toEqual(["git/exec.ts"]);
+      .map((file) => path.relative(srcDir, file).split(path.sep).join("/"))
+      .sort();
+    // git/exec.ts runs git; runners/exec.ts runs the Scanner programs (by design).
+    expect(users).toEqual(["git/exec.ts", "runners/exec.ts"]);
+  });
+  it("never runs git from src/runners/exec.ts", () => {
+    const text = readFileSync(path.resolve(import.meta.dirname, "..", "src", "runners", "exec.ts"), "utf8");
+    expect(text).not.toMatch(/\bgitBinary\b/);
+    expect(text).not.toMatch(/["'`]git(?:\.exe)?["'`]/);
   });
 });

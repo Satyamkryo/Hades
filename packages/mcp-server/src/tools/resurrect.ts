@@ -1,11 +1,10 @@
-import { HadesAbortError, resurrect, saveReport, validateRepo, type LlmClient } from "@hades/engine";
+import { HadesAbortError, makeSecretRedactor, resurrect, saveReport, validateRepo, type LlmClient } from "@hades/engine";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { shapeReport } from "../budget.js";
 import { log } from "../log.js";
 import { createProgressSink } from "../progress.js";
 import { RunSlot } from "../run-slot.js";
-import { secrets } from "../env.js";
 import { UNTRUSTED_LABEL, quote } from "../summary/untrusted.js";
 import { defineTool, type ServerDeps } from "../tool-kit.js";
 import { SUGGESTED_TESTS_NOTE, suggestedTestSchema, testContextSchema } from "./entry-schema.js";
@@ -139,7 +138,7 @@ export function registerResurrect(server: McpServer, deps: ServerDeps, slot: Run
             saveWarning = `Failed to save the report: ${error instanceof Error ? error.message : String(error)}`;
           }
 
-          const shaped = shapeReport(report, reportPath, secrets(ctx.deps.env ?? process.env));
+          const shaped = shapeReport(report, reportPath, makeSecretRedactor(ctx.deps.env ?? process.env));
           // `shaped.warnings` already holds the report's own warnings.
           const warnings =
             saveWarning !== undefined ? [...shaped.warnings, saveWarning] : [...shaped.warnings];

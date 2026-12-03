@@ -7,6 +7,7 @@ export const GUIDES = {
   "explain-line": "explain-line/SKILL.md",
   "history-question": "history-question/SKILL.md",
   "summon-and-guard": "summon-and-guard/SKILL.md",
+  warding: "warding/SKILL.md",
 } as const;
 
 export type GuideName = keyof typeof GUIDES;

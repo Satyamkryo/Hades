@@ -1,0 +1,23 @@
+rules:
+  - id: hades.js.spawn-shell
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      spawn, spawnSync and execFile with shell true run the command through a shell, so
+      a non-literal argument lets input inject extra shell commands. Drop shell true
+      and pass an argument list instead.
+    patterns:
+      - pattern-either:
+          - pattern: 'spawn(..., { shell: true, ... }, ...)'
+          - pattern: 'spawnSync(..., { shell: true, ... }, ...)'
+          - pattern: 'execFile(..., { shell: true, ... }, ...)'
+    metadata:
+      cwe:
+        - "CWE-78"
+      owasp:
+        - "A03:2021 Injection"
+      references:
+        - https://cwe.mitre.org/data/definitions/78.html
+        - https://owasp.org/Top10/A03_2021-Injection/
+      author: hades
+      rule-version: 1

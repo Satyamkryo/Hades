@@ -121,6 +121,8 @@ function checkOne(
       } catch (error) {
         return reject("invalid-field", `evidence: ${(error as Error).message}`);
       }
+    } else if (ref.kind === "finding") {
+      evidence.push({ kind: "finding", id: ref.id } as StoredEvidenceRef);
     } else {
       evidence.push(ref as StoredEvidenceRef);
     }
@@ -247,6 +249,11 @@ export async function validateOmens(
     // 9. Evidence refs
     let bad: string | undefined;
     const stored: StoredEvidenceRef[] = [];
+    const wardFindings = new Map(
+      ((brief as { ward?: { findings?: { id: string; scanner: string; ruleId: string; file: string }[] } }).ward
+        ?.findings ?? []
+      ).map((f) => [f.id, f]),
+    );
     for (const ref of omen.evidence ?? []) {
       if (ref.kind === "commit" || ref.kind === "escaped") {
         const full = resolved.get(ref.sha.toLowerCase());
@@ -260,10 +267,21 @@ export async function validateOmens(
       } else if (ref.kind === "echo") {
         if (sourceIds.has(ref.sourceId)) stored.push(ref);
         else bad = `echo source ${ref.sourceId} was not shown`;
-      } else if (haunted.has(ref.file)) {
+      } else if (ref.kind === "finding") {
+        const found = wardFindings.get(ref.id);
+        if (found === undefined) {
+          bad = `finding ${ref.id} is not in this Judgment's Warding; call ward first or use an id from its result`;
+        } else if (found.scanner !== "osv" && omen.file !== found.file) {
+          bad = `finding ${ref.id} is in ${found.file}, not ${omen.file}; cite it from its own file (OSV findings may be cited from any file)`;
+        } else if (found.scanner !== "gitleaks" && found.scanner !== "opengrep" && found.scanner !== "osv") {
+          bad = `finding ${ref.id} is not in this Judgment's Warding; call ward first or use an id from its result`;
+        } else {
+          stored.push({ kind: "finding", id: found.id, scanner: found.scanner as "gitleaks" | "opengrep" | "osv", ruleId: found.ruleId });
+        }
+      } else if (ref.kind === "haunted" && haunted.has(ref.file)) {
         stored.push(ref);
       } else {
-        bad = `${ref.file} was not shown as haunted`;
+        bad = `${(ref as { file: string }).file} was not shown as haunted`;
       }
       if (bad !== undefined) break;
     }

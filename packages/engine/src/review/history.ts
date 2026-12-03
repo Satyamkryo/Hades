@@ -2,6 +2,7 @@ import { askHistory, type HistoryDeps, type SharedHostBudget } from "../ask/ask-
 import type { Echo, HistoryAnswer } from "../ask/types.js";
 import { makeSecretFileMatcher } from "../classify/files.js";
 import { HadesAbortError } from "../errors.js";
+import { hostDisplayName } from "../hosts/labels.js";
 import type { SourceKind } from "../echo/sources.js";
 import { cutText } from "../summon/test-context.js";
 import type { DiffFile } from "./diff-parse.js";
@@ -161,8 +162,7 @@ function toFileHistory(answer: HistoryAnswer, at: string): FileHistory {
 }
 
 function hostLabel(answer: HistoryAnswer): string {
-  if (answer.host.mode === "local") return "GitHub";
-  return answer.host.host === "github.com" ? "GitHub" : `GitHub Enterprise (${answer.host.host})`;
+  return hostDisplayName(answer.host.mode === "local" ? undefined : answer.host.host);
 }
 
 /**

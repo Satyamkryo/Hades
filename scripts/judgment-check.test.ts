@@ -56,6 +56,44 @@ describe("judgment-check helpers", () => {
     );
     expect(script.corrected?.expect).toBe("accepted");
     expect(script.notes).toEqual([]);
+    // Only the dedicated base-side Omen uses side "base" when added lines are shown.
+    expect(script.omens.filter((p) => p.omen["side"] === "base")).toHaveLength(1);
+
+    // A Judgment that only deletes lines: every Omen goes on a deleted line with side "base".
+    const deleteOnly: PageLike = {
+      files: [
+        {
+          path: "src/old.js",
+          hunks: [
+            {
+              lines: [
+                { kind: "context", text: "keep", base: 1, new: 1 },
+                { kind: "deleted", text: "gone one", base: 2 },
+                { kind: "deleted", text: "gone two", base: 3 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const del = buildOmenScript([deleteOnly], "fixed");
+    const delAccepted = del.omens.filter((p) => p.expect === "accepted");
+    expect(delAccepted.map((p) => p.omen["severity"])).toEqual(["critical", "warning", "nitpick", "nitpick"]);
+    for (const p of delAccepted) {
+      expect(p.omen).toMatchObject({ file: "src/old.js", side: "base" });
+      expect(["gone one", "gone two"]).toContain(p.omen["quote"]);
+    }
+    for (const p of del.omens.filter((o) => o.omen["file"] === "src/old.js")) expect(p.omen["side"]).toBe("base");
+    expect(del.omens.filter((p) => p.expect !== "accepted").map((p) => p.expect).sort()).toEqual(
+      ["invalid-echo", "lines-not-in-diff", "quote-mismatch", "secret-file", "unknown-evidence"],
+    );
+    expect(del.corrected?.omen).toMatchObject({ side: "base", quote: "gone one" });
+    expect(del.notes).toContain("no added line is shown in this Judgment, so every Omen was built on deleted lines with side \"base\"");
+
+    // Nothing added or deleted: no Omens, one note.
+    const none = buildOmenScript([{ files: [{ path: "a.js", hunks: [{ lines: [{ kind: "context", text: "x", base: 1, new: 1 }] }] }] }]);
+    expect(none.omens).toEqual([]);
+    expect(none.corrected).toBeUndefined();
     // A result that matches the script has no problems; a wrong one is reported.
     const result = {
       accepted: script.omens.flatMap((p, index) => (p.expect === "accepted" ? [{ index }] : [])),

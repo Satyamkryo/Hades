@@ -174,8 +174,8 @@ describe("ask_history", () => {
     repos.push(repo);
     const home = tempDir("hades-home-");
     const fake = createFakeLlm([
-      // Not a string at runtime either: the reply is a function, as before. Only the type is cast.
-      (() => JSON.stringify({ explanation: "the config probably loaded from this change" })) as unknown as string,
+      // Invalid answer: not JSON, so the LLM path fails and the rules fallback runs.
+      "not json",
     ]);
     const { client, close } = await connect({ hadesHome: home, llm: fake });
     try {

@@ -2,7 +2,7 @@ import { HadesAbortError, HadesConfigError } from "../errors.js";
 import { defaultHadesHome } from "../home/layout.js";
 import { findBriefById } from "./brief-store.js";
 import { agentPrompt, escapedSoul } from "./derive.js";
-import { makeRedactor } from "./redact-brief.js";
+import { makeSecretRedactor } from "../secrets/redact.js";
 import type { Rejection, RejectCode, Severity } from "./omen-schema.js";
 import { validateOmens } from "./validate.js";
 import { updateVerdict, type VerdictCounts } from "./verdict-store.js";
@@ -67,7 +67,7 @@ export async function submitOmens(
   if (deps.signal?.aborted) throw new HadesAbortError();
   const hadesHome = deps.hadesHome ?? defaultHadesHome();
   const now = (deps.now ?? Date.now)();
-  const redactor = makeRedactor(deps.env ?? process.env);
+  const redactor = makeSecretRedactor(deps.env ?? process.env);
 
   const found = await findBriefById(hadesHome, judgmentId, now);
   if (found.status !== "found") {
@@ -87,10 +87,25 @@ export async function submitOmens(
     };
   }
   const brief = found.brief;
-  const storedSummary = summary === undefined ? undefined : redactor(summary);
+  const storedSummary = summary === undefined ? undefined : redactor.text(summary);
 
   const update = await updateVerdict(hadesHome, brief, { now, ...(deps.signal ? { signal: deps.signal } : {}) }, async (state) => {
-    const result = await validateOmens(omens, brief, state, { redact: redactor, ...(deps.signal ? { signal: deps.signal } : {}) });
+    // Re-read inside the lock: a Warding may have been stored between the lookup above and now.
+    const fresh = await findBriefById(hadesHome, judgmentId, now);
+    if (fresh.status !== "found") {
+      const expired = fresh.status === "expired";
+      const rejected = rejectAll(
+        omens.length,
+        expired ? "expired" : "unknown-judgment",
+        expired ? "This Judgment expired; call judge again." : "No Judgment with this id; call judge again.",
+      );
+      return {
+        accepted: [],
+        write: false,
+        value: { accepted: [], rejected, warnings: fresh.warning !== undefined ? [fresh.warning] : [] },
+      };
+    }
+    const result = await validateOmens(omens, fresh.brief, state, { redact: (t) => redactor.text(t), ...(deps.signal ? { signal: deps.signal } : {}) });
     if (deps.signal?.aborted) throw new HadesAbortError();
     return {
       accepted: result.accepted.map((a) => a.omen),

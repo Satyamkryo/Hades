@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeSecretRedactor } from "@hades/engine";
 import { cleanEnv, secrets } from "../src/env.js";
 import { log } from "../src/log.js";
 import { redactDeep } from "../src/redact.js";
@@ -64,15 +65,15 @@ describe("secrets", () => {
 describe("redactDeep", () => {
   it("redacts strings at any depth without mutating the input", () => {
     const input = { a: "key-secret here", nested: [{ b: "nope" }, "key-secret!"], n: 42, nil: null };
-    const out = redactDeep(input, ["key-secret"]);
+    const out = redactDeep(input, makeSecretRedactor({}, ["key-secret"]));
     expect(out).toEqual({ a: "*** here", nested: [{ b: "nope" }, "***!"], n: 42, nil: null });
     expect(input.a).toBe("key-secret here");
   });
 
   it("handles arrays, empty secrets and non-plain values", () => {
-    expect(redactDeep(["a", "b"], [])).toEqual(["a", "b"]);
-    expect(redactDeep("plain", ["plain"])).toBe("***");
-    expect(redactDeep(7 as unknown as string, ["7"])).toBe(7);
+    expect(redactDeep(["a", "b"], makeSecretRedactor({}))).toEqual(["a", "b"]);
+    expect(redactDeep("plain", makeSecretRedactor({}, ["plain"]))).toBe("***");
+    expect(redactDeep(7 as unknown as string, makeSecretRedactor({}, ["7"]))).toBe(7);
   });
 });
 

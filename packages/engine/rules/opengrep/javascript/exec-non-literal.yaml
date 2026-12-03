@@ -1,0 +1,22 @@
+rules:
+  - id: hades.js.exec-non-literal
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      exec and execSync run the command through a shell, so a non-literal command lets
+      input inject extra shell commands. Prefer execFile or spawn with an argument list,
+      and never build the command from input.
+    patterns:
+      - pattern-either:
+          - pattern: exec(...)
+          - pattern: execSync(...)
+    metadata:
+      cwe:
+        - "CWE-78"
+      owasp:
+        - "A03:2021 Injection"
+      references:
+        - https://cwe.mitre.org/data/definitions/78.html
+        - https://owasp.org/Top10/A03_2021-Injection/
+      author: hades
+      rule-version: 1

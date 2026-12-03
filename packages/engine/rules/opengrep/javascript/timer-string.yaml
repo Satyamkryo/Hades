@@ -1,0 +1,23 @@
+rules:
+  - id: hades.js.timer-string
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      setTimeout and setInterval run a string argument as code, like eval(). Pass a
+      function reference or arrow function instead of a string.
+    patterns:
+      - pattern-either:
+          - pattern: setTimeout("...", ...)
+          - pattern: setInterval("...", ...)
+          - pattern: setTimeout('...', ...)
+          - pattern: setInterval('...', ...)
+    metadata:
+      cwe:
+        - "CWE-95"
+      owasp:
+        - "A03:2021 Injection"
+      references:
+        - https://cwe.mitre.org/data/definitions/95.html
+        - https://owasp.org/Top10/A03_2021-Injection/
+      author: hades
+      rule-version: 1

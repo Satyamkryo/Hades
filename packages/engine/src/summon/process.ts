@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { HadesAbortError } from "../errors.js";
+import { killTree } from "../util/kill-tree.js";
 
 export interface RunResult {
   code: number | null;
@@ -18,25 +19,6 @@ export interface RunOptions {
 
 const KILL_GRACE_MS = 5000;
 const activeChildren = new Set<ChildProcess>();
-
-/** Kill the child and all its descendants. */
-function killTree(pid: number): void {
-  try {
-    if (process.platform === "win32") {
-      // /T = include child processes, /F = force.
-      const k = spawn("taskkill", ["/pid", String(pid), "/T", "/F"], {
-        stdio: "ignore",
-        windowsHide: true,
-      });
-      k.on("error", () => {});
-    } else {
-      // Negative pid signals the whole process group (child is its leader via `detached`).
-      process.kill(-pid, "SIGKILL");
-    }
-  } catch {
-    // Already gone.
-  }
-}
 
 function closeChildStreams(child: ChildProcess): void {
   child.stdout?.destroy();

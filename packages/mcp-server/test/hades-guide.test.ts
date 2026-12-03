@@ -43,7 +43,7 @@ describe("hades_guide", () => {
       const result = await client.callTool({ name: "hades_guide", arguments: { name: "judgment" } });
       const data = result.structuredContent as { available: boolean; text: string; known: string[] };
       expect(data.available).toBe(true);
-      expect(data.known).toEqual(["judgment", "explain-line", "history-question", "summon-and-guard"]);
+      expect(data.known).toEqual(["judgment", "explain-line", "history-question", "summon-and-guard", "warding"]);
       expect(data.text).toContain("submit_omens");
       expect(data.text).toContain("Known gap");
     } finally {
