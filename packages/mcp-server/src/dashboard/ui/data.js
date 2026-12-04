@@ -1258,6 +1258,7 @@
           showOnly([]);
           renderLive(live);
           return loadShared().then(function () {
+            if (n < livePainted) return;
             state.repoId = pickRepo(live);
             paintSidebar();
           });
@@ -1332,27 +1333,28 @@
   function reloadRepoPage() {
     return get("/api/live").then(function (live) {
       return loadShared().then(function () {
-        state.repoId = pickRepo(live);
+        var repoId = pickRepo(live);
+        state.repoId = repoId;
         paintSidebar();
-        if (!state.repoId) {
+        if (!repoId) {
           fill(document, { "error-title": "No repos yet", "error-text": "Ask Kiro to run a Hades tool on a repo." });
           showOnly(["error"]);
           return null;
         }
         if (state.page === "judgment") {
-          var cachedJ = readCache(state.repoId);
+          var cachedJ = readCache(repoId);
           if (cachedJ) { try { renderJudgment(cachedJ); } catch (e) { /* fresh load follows */ } }
-          return get("/api/repos/" + state.repoId + "/judgment").then(function (body) { writeCache(body, state.repoId); renderJudgment(body); });
+          return get("/api/repos/" + repoId + "/judgment").then(function (body) { if (state.repoId !== repoId) return null; writeCache(body, repoId); renderJudgment(body); });
         }
         if (state.page === "underworld") {
-          var cachedU = readCache(state.repoId);
+          var cachedU = readCache(repoId);
           if (cachedU) { try { renderUnderworld(cachedU); } catch (e) { /* fresh load follows */ } }
-          return get("/api/repos/" + state.repoId + "/underworld").then(function (body) { writeCache(body, state.repoId); renderUnderworld(body); });
+          return get("/api/repos/" + repoId + "/underworld").then(function (body) { if (state.repoId !== repoId) return null; writeCache(body, repoId); renderUnderworld(body); });
         }
         if (state.page === "archive") {
-          var cachedA = readCache(state.repoId);
+          var cachedA = readCache(repoId);
           if (cachedA) { try { renderArchive(cachedA); } catch (e) { /* fresh load follows */ } }
-          return get("/api/repos/" + state.repoId + "/archive").then(function (body) { writeCache(body, state.repoId); renderArchive(body); });
+          return get("/api/repos/" + repoId + "/archive").then(function (body) { if (state.repoId !== repoId) return null; writeCache(body, repoId); renderArchive(body); });
         }
         return null;
       });

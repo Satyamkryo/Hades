@@ -25,15 +25,17 @@ function frame(event: ActivityEvent): string {
 }
 
 /**
- * Write one chunk, reporting false when the client is falling behind: the
- * buffer already passes the limit, the write returns false, or it throws.
- * The caller drops such a client.
+ * Write one chunk, reporting false only when the client must go: the buffer
+ * already passes the limit or the write throws. A `false` return from
+ * `res.write` is ordinary backpressure, not a dead client; the limit above
+ * drops a client that never drains.
  */
 function pushText(res: ServerResponse, text: string): boolean {
   try {
     const buffered = (res as unknown as { writableLength?: unknown }).writableLength;
     if (typeof buffered === "number" && buffered > MAX_BUFFER_BYTES) return false;
-    return res.write(text);
+    res.write(text);
+    return true;
   } catch {
     return false;
   }

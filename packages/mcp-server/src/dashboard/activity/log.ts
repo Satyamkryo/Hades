@@ -396,8 +396,8 @@ export class ActivityLog {
     for (;;) {
       if (this.queue.length === 0 && !this.writing) return true;
       if (Date.now() >= deadline) return this.queue.length === 0 && !this.writing;
-      if (!this.writing) await this.drain();
-      else await new Promise((resolve) => setTimeout(resolve, 10));
+      if (!this.writing) void this.drain();
+      await new Promise((resolve) => setTimeout(resolve, 10));
     }
   }
 

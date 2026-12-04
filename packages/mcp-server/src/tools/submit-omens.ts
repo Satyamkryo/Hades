@@ -84,7 +84,7 @@ const VERDICT_NEXT_STEPS = [
   "3. Fix in order of danger: critical, then warning. Nitpicks only if the user asks.",
   "4. Escaped souls come first. An Omen marked as an Escaped soul is a past bug coming back. Fix it and add a test that would have caught it.",
   "5. Smallest change that kills the bug. No refactors, no style passes, no new dependencies.",
-  "6. Close the loop: run the repo's tests, then call judge on a target that includes your fix: the uncommitted or staged changes, or the new commit, not the original commit or range. Done means no critical Omens left.",
+  "6. Close the loop: run the repo's tests, then call judge on a target that includes both the original change and your fix: the uncommitted or staged changes, or a range, branch, or PR spanning the original base through the fix. Judging only the new commit can miss unresolved defects from the original scope. Done means no critical Omens left.",
 ].join("\n");
 
 export function registerSubmitOmens(server: McpServer, deps: ServerDeps): void {

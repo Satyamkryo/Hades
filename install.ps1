@@ -12,7 +12,7 @@ function Install-Hades {
   $repoUrl = 'https://github.com/Satyamkryo/Hades.git'
   $dir = if ($env:HADES_DIR) { $env:HADES_DIR } else { Join-Path $HOME 'Hades' }
   # Resolve to an absolute path before it is used to build $entry below.
-  $dir = [System.IO.Path]::GetFullPath($dir)
+  $dir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($dir)
 
   function Step($text) { Write-Host "==> $text" -ForegroundColor Cyan }
   function Fail($text) { Write-Host "Hades install stopped: $text" -ForegroundColor Red; throw $text }
@@ -36,7 +36,8 @@ function Install-Hades {
   if (Test-Path (Join-Path $dir '.git')) {
     Step "Updating Hades in $dir"
     $origin = (& git -C $dir remote get-url origin 2>$null)
-    if ($LASTEXITCODE -ne 0 -or ("$origin".Trim() -notmatch 'github\.com[:/]Satyamkryo/Hades(\.git)?/?$')) {
+    $origin = ("$origin".Trim())
+    if ($LASTEXITCODE -ne 0 -or $origin -cnotmatch '^(?i:https://github\.com/satyamkryo/)Hades(?i:(\.git)?)$|^(?i:git@github\.com:satyamkryo/)Hades(?i:(\.git)?)$') {
       Fail "$dir already has a .git that is not the Hades clone (origin: $origin). Set HADES_DIR to another folder and run this again."
     }
     Run git @('-C', $dir, 'pull', '--ff-only')
@@ -94,7 +95,7 @@ function Install-Hades {
     $text = $json | ConvertTo-Json -Depth 20
     $tmp = "$cfg.tmp"
     [System.IO.File]::WriteAllText($tmp, $text, (New-Object System.Text.UTF8Encoding $false))
-    Move-Item -Path $tmp -Destination $cfg -Force
+    if (Test-Path $cfg) { [System.IO.File]::Replace($tmp, $cfg, $null) } else { Move-Item -Path $tmp -Destination $cfg -Force }
     $registered = $true
   } catch {
     Write-Host "Could not update $cfg automatically ($($_.Exception.Message))." -ForegroundColor Yellow
