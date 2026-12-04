@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { HadesAbortError } from "../errors.js";
@@ -47,6 +47,23 @@ let cache = new Map<string, { at: number; result: ScannerDetection; exec: Scanne
 /** Forget cached detections so tests can change binaries or versions. */
 export function resetDetectionCacheForTests(): void {
   cache = new Map();
+}
+
+/**
+ * Skeleton snapshot for version probes: a fresh temp dir with the redirected
+ * home and tmp folders created. Opengrep refuses to start when its home
+ * folder does not exist (`Sys_error ... home: No such file or directory`),
+ * so the probe env points at existing folders. Tokens, keys and `HADES_*`
+ * still never pass: only the allowlisted variables reach the probe.
+ */
+let probeSnap: string | undefined;
+function allowlistedProbeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (probeSnap === undefined) {
+    probeSnap = mkdtempSync(path.join(os.tmpdir(), "hades-probe-"));
+    mkdirSync(path.join(probeSnap, "home"), { recursive: true });
+    mkdirSync(path.join(probeSnap, "tmp"), { recursive: true });
+  }
+  return scannerEnv(env, probeSnap, {});
 }
 
 function cacheKey(name: ScannerName, raw: string, platform: NodeJS.Platform, env: NodeJS.ProcessEnv): string {
@@ -110,8 +127,9 @@ export async function detectScanner(
     return result;
   };
   // Version probes run with an allowlisted environment (PATH retained for
-  // lookup/startup, secrets and HADES_* excluded), never the full Hades env.
-  const probeEnv = scannerEnv(env, os.tmpdir(), {});
+  // lookup/startup, secrets and HADES_* excluded), rooted at an existing
+  // skeleton snapshot so Opengrep finds its home folder.
+  const probeEnv = allowlistedProbeEnv(env);
 
   if (raw !== "") {
     const suffix = platform === "win32" ? " must be an absolute path to an existing .exe file" : " must be an absolute path to an existing file";
@@ -348,7 +366,7 @@ export async function resolveScanner(
   try {
     versionResult = await exec(ensured.program, VERSION_ARGS[name], {
       cwd: os.tmpdir(),
-      env: scannerEnv(env, os.tmpdir(), {}),
+      env: allowlistedProbeEnv(env),
       timeoutMs: VERSION_TIMEOUT_MS,
       maxStdoutBytes: 1024 * 1024,
     });
