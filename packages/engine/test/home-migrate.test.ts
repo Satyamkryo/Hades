@@ -125,18 +125,28 @@ describe("migrateLegacyReports", () => {
     expect(readFileSync(dst, "utf8")).toBe(report(repo, "new"));
   });
 
-  it("the reader still sees a same-name legacy report with different bytes", async () => {
+  it("the reader uses the Repo folder copy over a same-name legacy report with different bytes", async () => {
     const home = tempDir("hades-home-");
     const repo = makeProject("proj");
+    // The legacy copy is newer, so only the name rule can make the Repo folder copy win.
     const src = writeLegacy(home, "a.json", report(repo, "legacy"), MTIME + 1000);
+    const srcBytes = readFileSync(src);
     mkdirSync(reportsDir(home, repo), { recursive: true });
     const dst = path.join(reportsDir(home, repo), "a.json");
     writeFileSync(dst, report(repo, "repo"));
     utimesSync(dst, new Date(MTIME), new Date(MTIME));
     const schema = z.object({ repo: z.string(), extra: z.string() }).passthrough();
-    const { report: found } = await findNewestReport(repo, home, schema);
-    expect(found?.path).toBe(src);
-    expect(found?.data.extra).toBe("legacy");
+    const { report: found, warnings } = await findNewestReport(repo, home, schema);
+    expect(found?.path).toBe(dst);
+    expect(found?.data.extra).toBe("repo");
+    const skipped = warnings.filter((w) => w.startsWith("skipped summoning report"));
+    expect(skipped).toEqual([
+      `skipped summoning report a.json in ${legacyReportsDir(home)}: a different report with that name is in the Repo folder`,
+    ]);
+    // The legacy file stays in place with its bytes and mtime unchanged.
+    expect(existsSync(src)).toBe(true);
+    expect(readFileSync(src).equals(srcBytes)).toBe(true);
+    expect(statSync(src).mtimeMs).toBe(MTIME + 1000);
   });
 
   it("leaves invalid JSON in place with one warning, once per process", async () => {

@@ -3,7 +3,7 @@ import { makeSecretFileMatcher, makeTestFileMatcher } from "../classify/files.js
 import { omitSecretHunks } from "../classify/secret-hunks.js";
 import { unquotePath } from "../git/unquote-path.js";
 import { runGit } from "../git/exec.js";
-import { redactSecrets } from "../report/redact.js";
+import { makeSecretRedactor } from "../secrets/redact.js";
 import type { SummonEntry, TestContext } from "../report/types.js";
 
 export interface TestContextOptions {
@@ -190,11 +190,15 @@ export async function buildTestContexts(
   for (const entry of escaped) {
     const section = keepFiles(records.get(entry.sha) ?? "", entry.filesReverted);
     const filtered = omitSecretHunks(section).text;
+    const redactor = makeSecretRedactor(
+      process.env,
+      opts.apiKey !== undefined ? [opts.apiKey] : [],
+    );
     // Redact before cutting, so a secret cut in half cannot slip past the format match.
-    const cut = cutText(redactSecrets(filtered, opts.apiKey), opts.excerptChars);
+    const cut = cutText(redactor.text(filtered), opts.excerptChars);
     out.set(entry.sha, {
       sha: entry.sha,
-      message: redactSecrets(entry.message, opts.apiKey),
+      message: redactor.text(entry.message),
       filesReverted: [...entry.filesReverted],
       fixDiff: cut.text,
       fixDiffTruncated: cut.truncated,

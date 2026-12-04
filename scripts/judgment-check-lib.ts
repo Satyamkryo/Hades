@@ -107,7 +107,8 @@ const SECRET_FILE = ".env.judgment-check";
 
 /**
  * Build the scripted Omens for one Judgment from its pages (no Host AI): one valid Omen per
- * severity on Shown added lines, one valid `side: "base"` Omen on a deleted line, one valid `said`
+ * severity on Shown added lines (on Shown deleted lines with `side: "base"` when no added line is
+ * shown), always one valid `side: "base"` Omen when a deleted line is shown, one valid `said`
  * echo from a shown Source, and one Omen for each of `lines-not-in-diff`, `quote-mismatch`,
  * `unknown-evidence`, `invalid-echo` and `secret-file`. `random` makes the bogus quote unique.
  */
@@ -133,13 +134,18 @@ export function buildOmenScript(pages: readonly PageLike[], random: string = ran
   const notes: string[] = [];
   const omens: PlannedOmen[] = [];
   const base = "Scripted check Omen from judgment-check.";
-  if (added.length === 0) {
-    notes.push("no added line is shown in this Judgment, so no valid Omen could be built");
+  // Omens go on Shown added lines; a Judgment that only deletes lines (for example a range that
+  // removes code) gets them on Shown deleted lines instead, with side "base".
+  const onBase = added.length === 0;
+  const shown = onBase ? deleted : added;
+  if (shown.length === 0) {
+    notes.push("no added or deleted line is shown in this Judgment, so no valid Omen could be built");
     return { omens, corrected: undefined, summary: "Scripted walkthrough from judgment-check.", notes };
   }
-  const at = (i: number): ShownLine => added[i % added.length]!;
+  if (onBase) notes.push("no added line is shown in this Judgment, so every Omen was built on deleted lines with side \"base\"");
+  const at = (i: number): ShownLine => shown[i % shown.length]!;
   const on = (l: ShownLine, extra: Record<string, unknown>): Record<string, unknown> => ({
-    file: l.file, lines: [l.line, l.line], explanation: base, ...extra,
+    file: l.file, ...(onBase ? { side: "base" } : {}), lines: [l.line, l.line], explanation: base, ...extra,
   });
   (["critical", "warning", "nitpick"] as const).forEach((severity, i) => {
     const l = at(i);

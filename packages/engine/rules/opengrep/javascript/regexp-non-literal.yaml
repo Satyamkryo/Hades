@@ -1,0 +1,23 @@
+rules:
+  - id: hades.js.regexp-non-literal
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Building a regular expression from a non-literal string lets input control the
+      pattern, which can hang the process on crafted input. Keep the pattern a fixed
+      literal or escape the input first.
+    patterns:
+      - pattern-either:
+          - pattern: new RegExp(...)
+          - pattern: RegExp(...)
+      - pattern-not: new RegExp("...")
+      - pattern-not: RegExp("...")
+      - pattern-not: new RegExp('...')
+      - pattern-not: RegExp('...')
+    metadata:
+      cwe:
+        - "CWE-1333"
+      references:
+        - https://cwe.mitre.org/data/definitions/1333.html
+      author: hades
+      rule-version: 1

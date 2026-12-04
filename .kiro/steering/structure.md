@@ -5,7 +5,8 @@ packages/engine        history reader, resurrector, reviewer, runners, git host 
 packages/mcp-server    exposes engine functions as MCP tools; thin layer only
 packages/cerberus      (in this build, not built yet) PR reviewer: posts reviews to GitHub (the only package that writes to a
                        git host)
-packages/app           (in this build, not built yet) desktop app: dashboard, chat about the repo, scans
+packages/mcp-server/src/dashboard  (in this build, not built yet) live monitor: activity feed, local
+                       read-only dashboard server, app window (no separate app package)
 packages/vscode-ext    renders omens inline in Kiro IDE (later; dropped for now)
 demo/                  scripts that clone demo repos at runtime (never commit their code)
 

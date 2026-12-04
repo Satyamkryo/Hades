@@ -16,8 +16,22 @@ export const BRIEF_TTL_MS = 24 * 60 * 60 * 1000;
 /** At most this many Stored briefs are kept per Repo (Requirement 9.8). */
 export const MAX_STORED_BRIEFS = 20;
 
+export interface StoredWardSection {
+  wardedAt: string;
+  osvMode: "online" | "offline" | "off";
+  scanners: import("../runners/types.js").ScannerRun[];
+  counts: import("../ward/types.js").ScanCounts;
+  configFilesIgnored: { paths: string[]; more: number };
+  findings: import("../ward/finding.js").Finding[];
+  layout: { from: number; to: number }[];
+  warnings: string[];
+  incomplete: boolean;
+  pending: import("../runners/types.js").ScannerName[];
+  layoutVersion: number;
+}
+
 export interface StoredBriefV1 {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   judgmentId: string;
   /** Canonical Repo root. */
   repo: string;
@@ -41,6 +55,8 @@ export interface StoredBriefV1 {
   shown: { shas: string[]; sources: BriefSource[]; hauntedFiles: string[]; escapedShas: string[] };
   warnings: string[];
   incomplete: boolean;
+  /** Warding section (present only when `schemaVersion` is 2). */
+  ward?: StoredWardSection;
 }
 
 const sha40 = z.string().regex(/^[0-9a-f]{40}$/);
@@ -146,6 +162,65 @@ const targetInputSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("pr"), number: z.number().int().optional(), url: z.string().optional() }).strict(),
 ]);
 
+const scannerRunSchema = z
+  .object({
+    scanner: z.enum(["opengrep", "gitleaks", "osv"]),
+    status: z.enum([
+      "ran",
+      "notInstalled",
+      "tooOld",
+      "downloading",
+      "notRequested",
+      "disabled",
+      "nothingToScan",
+      "failed",
+      "timedOut",
+      "outputTooLarge",
+    ]),
+    version: z.string().optional(),
+    durationMs: z.number(),
+    findings: z.number(),
+    message: z.string().optional(),
+    installHint: z.string().optional(),
+    osvMode: z.enum(["online", "offline", "off"]).optional(),
+    source: z.enum(["env", "path", "managed"]).optional(),
+    downloaded: z.boolean().optional(),
+    pathTooOld: z.string().optional(),
+    download: z
+      .object({
+        version: z.string(),
+        bytes: z.number(),
+        total: z.number(),
+        byOtherProcess: z.boolean(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+const wardSectionSchema = z
+  .object({
+    wardedAt: z.string(),
+    osvMode: z.enum(["online", "offline", "off"]),
+    scanners: z.array(scannerRunSchema),
+    counts: z
+      .object({
+        filesScanned: z.number(),
+        bytesScanned: z.number(),
+        secretFilesInPlace: z.number(),
+        skipped: z.record(z.string(), z.number()),
+      })
+      .strict(),
+    configFilesIgnored: z.object({ paths: z.array(z.string()), more: z.number() }).strict(),
+    findings: z.array(z.custom<import("../ward/finding.js").Finding>((v) => typeof v === "object" && v !== null)),
+    layout: z.array(z.object({ from: z.number(), to: z.number() }).strict()),
+    warnings: z.array(z.string()),
+    incomplete: z.boolean(),
+    pending: z.array(z.enum(["opengrep", "gitleaks", "osv"])),
+    layoutVersion: z.number(),
+  })
+  .strict();
+
 const storedBriefSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -208,9 +283,24 @@ const storedBriefSchema = z
   })
   .strict();
 
+const storedBriefV2Schema = storedBriefSchema
+  .extend({
+    schemaVersion: z.literal(2),
+    ward: wardSectionSchema.optional(),
+  })
+  .strict();
+
+const storedBriefAnySchema = z.union([storedBriefSchema, storedBriefV2Schema]);
+
+/** A Stored brief with an optional `ward` section (written by `judge` as v2). */
+export type StoredBriefV2 = StoredBriefV1;
+
+/** Any Stored brief version. */
+export type StoredBrief = StoredBriefV1;
+
 /** Result of looking a brief up. `unknown` and `expired` both mean "call judge again". */
 export type BriefLookup =
-  | { status: "found"; brief: StoredBriefV1 }
+  | { status: "found"; brief: StoredBrief }
   | { status: "unknown" | "expired"; warning?: string };
 
 function briefFile(hadesHome: string, repo: string, id: string): string {
@@ -225,16 +315,16 @@ async function parseBriefFile(file: string, id: string, now: number): Promise<Br
   } catch {
     return { status: "unknown" };
   }
-  let parsed: ReturnType<typeof storedBriefSchema.safeParse>;
+  let parsed: ReturnType<typeof storedBriefAnySchema.safeParse>;
   try {
-    parsed = storedBriefSchema.safeParse(JSON.parse(text));
+    parsed = storedBriefAnySchema.safeParse(JSON.parse(text));
   } catch {
     return { status: "unknown", warning: `the Stored brief ${id} could not be read and was ignored` };
   }
   if (!parsed.success || parsed.data.judgmentId !== id) {
     return { status: "unknown", warning: `the Stored brief ${id} is not valid and was ignored` };
   }
-  const brief = parsed.data as unknown as StoredBriefV1;
+  const brief = parsed.data as unknown as StoredBrief;
   const expires = Date.parse(brief.expiresAt);
   if (!Number.isFinite(expires) || expires <= now) return { status: "expired" };
   return { status: "found", brief };
@@ -318,7 +408,7 @@ export async function cleanupBriefs(hadesHome: string, repo: string, now: number
  * need the brief). Then the oldest briefs are removed until at most 20 remain. Refuses to write
  * inside the Repo. Returns warnings (removal errors).
  */
-export async function saveBrief(hadesHome: string, brief: StoredBriefV1): Promise<string[]> {
+export async function saveBrief(hadesHome: string, brief: StoredBrief): Promise<string[]> {
   const repo = brief.repo;
   const dir = judgmentsDir(hadesHome, repo);
   const file = briefFile(hadesHome, repo, brief.judgmentId);
@@ -344,4 +434,22 @@ export async function saveBrief(hadesHome: string, brief: StoredBriefV1): Promis
     }
   }
   return warnings;
+}
+
+/**
+ * Rewrite an existing Stored brief with its `ward` section (atomic, no cap
+ * pruning). Used by `storeWard` inside the Judgment lock.
+ */
+export async function rewriteBrief(hadesHome: string, brief: StoredBriefV2): Promise<void> {
+  const file = briefFile(hadesHome, brief.repo, brief.judgmentId);
+  assertOutsideRepo(brief.repo, file);
+  const tmp = `${file}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
+  try {
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(tmp, JSON.stringify(brief), { encoding: "utf8", flag: "wx" });
+    await rename(tmp, file);
+  } catch {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw new HadesConfigError("could not save the Warding findings");
+  }
 }

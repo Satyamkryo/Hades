@@ -701,12 +701,11 @@ in my repo or my pull requests.
    walkthrough `summary` (written by the Host AI, which may copy repo text) SHALL pass through
    `redactSecrets` (known Secrets exactly, known key formats best-effort) before it is stored
    or returned.
-4. **Known gap.** The shared secret-redaction helper (Warding spec) is not built yet. Until it
-   is, Judgment uses `redactSecrets`; secrets in an unknown format in the code being reviewed
-   can still appear in a brief, a Stored brief or a verdict. THE design, the README and the
-   `judgment` guide SHALL say so plainly and SHALL NOT claim output is secret-free. WHEN the
-   Warding spec builds the helper, Judgment SHALL switch to it in the same task that hooks it
-   into Summoning.
+4. **Known gap.** Judgment redacts through the shared secret-redaction helper (Warding
+   spec, `makeSecretRedactor`): known Secrets exactly, known key formats best-effort.
+   Secrets in an unknown format in the code being reviewed can still appear in a brief, a
+   Stored brief or a verdict. THE design, the README and the `judgment` guide say so
+   plainly and SHALL NOT claim output is secret-free.
 5. Diff text, commit messages, pull-request titles and bodies, issue text, review comments,
    Omen text and the walkthrough `summary` SHALL be treated as untrusted data. Readable
    summaries SHALL show such text only through the shared `quote()` helper under the shared

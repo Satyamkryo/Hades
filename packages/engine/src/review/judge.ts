@@ -1,15 +1,16 @@
 import path from "node:path";
-import { defaultHostBudgetLimit, type SharedHostBudget } from "../ask/ask-history.js";
+import type { SharedHostBudget } from "../ask/ask-history.js";
 import { normalizeTargetFile } from "../ask/options.js";
 import { canonicalRoot } from "../cache/repo-id.js";
 import { HadesAbortError, HadesConfigError, GitError } from "../errors.js";
 import { defaultHadesHome } from "../home/layout.js";
 import { readHostSettings } from "../hosts/config.js";
 import { createHost } from "../hosts/create.js";
+import { remoteHostBudgetLimit } from "../hosts/labels.js";
 import { readRemoteTarget } from "../hosts/remote.js";
 import type { GitHost, HostPullDetails } from "../hosts/types.js";
 import { validateRepo } from "../repo/validate.js";
-import { BRIEF_TTL_MS, cleanupBriefs, readBrief, saveBrief, type StoredBriefV1 } from "./brief-store.js";
+import { BRIEF_TTL_MS, cleanupBriefs, readBrief, saveBrief, type StoredBrief } from "./brief-store.js";
 import { applyLimits, classifyFiles } from "./classify.js";
 import { readContext } from "./context.js";
 import { JudgmentParseError, type DiffFile } from "./diff-parse.js";
@@ -17,8 +18,9 @@ import { readHistory, type BriefSource } from "./history.js";
 import { createJudgmentId } from "./ids.js";
 import { computeLayout, renderPage, type BriefFile, type JudgmentPage } from "./layout.js";
 import { readPullRequest } from "./pull-request.js";
-import { makeRedactor, redactBrief } from "./redact-brief.js";
+import { redactBrief } from "./redact-brief.js";
 import { redactFiles } from "./redact-lines.js";
+import { makeSecretRedactor } from "../secrets/redact.js";
 import { readTarget } from "./targets.js";
 import type {
   CommitEntry,
@@ -81,7 +83,7 @@ function parsePrUrl(url: string): { host: string; project: string; number: numbe
 }
 
 /** Does a later call's `target` and `files` equal the Stored brief's? */
-function sameInput(stored: StoredBriefV1, input: JudgeInput): boolean {
+function sameInput(stored: StoredBrief, input: JudgeInput): boolean {
   if (input.target !== undefined) {
     const given = input.target;
     const have = stored.input.target;
@@ -223,7 +225,7 @@ export async function judge(repo: string, input: JudgeInput, deps: JudgeDeps = {
   throwIfAborted(signal);
   // Diff lines (and hunk function contexts) are redacted line by line; then Lockfiles are
   // reduced and the `files` filter applied. Limits come after ordering.
-  const redactor = makeRedactor(env);
+  const redactor = makeSecretRedactor(env);
   const classified = classifyFiles(redactFiles(read.files, redactor), {
     ...(files ? { only: files } : {}),
     maxFiles: Number.MAX_SAFE_INTEGER,
@@ -238,7 +240,7 @@ export async function judge(repo: string, input: JudgeInput, deps: JudgeDeps = {
       const hostNote = read.warnings.find((w) => w.includes("were not read"));
       throw new HadesConfigError(hostNote ?? "the pull request files could not be read");
     }
-    return { empty: true, target: read.target, warnings: warnings.map(redactor) };
+    return { empty: true, target: read.target, warnings: warnings.map((w) => redactor.text(w)) };
   }
   deps.onProgress?.({ phase: "diff", files: classified.files.length });
 
@@ -253,7 +255,7 @@ export async function judge(repo: string, input: JudgeInput, deps: JudgeDeps = {
   warnings.push(...limited.warnings);
 
   const hostBudget: SharedHostBudget = {
-    limit: defaultHostBudgetLimit(settings, remote.kind === "local" ? "github.com" : remote.host),
+    limit: remoteHostBudgetLimit(settings, remote),
     used: 0,
     rateLimited: false,
   };
@@ -300,8 +302,8 @@ export async function judge(repo: string, input: JudgeInput, deps: JudgeDeps = {
   for (const sha of escapedShas) shas.add(sha);
 
   const judgmentId = createJudgmentId(nowMs);
-  const unredacted: StoredBriefV1 = {
-    schemaVersion: 1,
+  const unredacted: StoredBrief = {
+    schemaVersion: 2,
     judgmentId,
     repo: root,
     createdAt: new Date(nowMs).toISOString(),
@@ -326,7 +328,7 @@ export async function judge(repo: string, input: JudgeInput, deps: JudgeDeps = {
     incomplete: read.incomplete || limited.incomplete,
   };
   // Every text that is not a diff line is redacted before the layout is measured and saved.
-  const brief = redactBrief(unredacted, redactor);
+  const brief = redactBrief(unredacted, (t) => redactor.text(t));
   brief.layout = computeLayout(brief, { ...(deps.maxPageBytes !== undefined ? { pageMax: deps.maxPageBytes } : {}) });
   deps.onProgress?.({ phase: "pages", pageCount: brief.layout.length });
 
@@ -335,6 +337,6 @@ export async function judge(repo: string, input: JudgeInput, deps: JudgeDeps = {
   deps.onProgress?.({ phase: "done" });
   const first = renderPage(brief, 1);
   // Cleanup warnings of the save are not part of the Stored brief; they are shown on this page only.
-  if (saveWarnings.length > 0) first.warnings = [...first.warnings, ...saveWarnings.map(redactor)];
+  if (saveWarnings.length > 0) first.warnings = [...first.warnings, ...saveWarnings.map((w) => redactor.text(w))];
   return first;
 }

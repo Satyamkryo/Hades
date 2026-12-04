@@ -1,9 +1,8 @@
 import path from "node:path";
-import { askHistory, makeSecretFileMatcher } from "@hades/engine";
+import { askHistory, makeSecretFileMatcher, makeSecretRedactor } from "@hades/engine";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { shapeHistory } from "../budget.js";
-import { secrets } from "../env.js";
 import { UNTRUSTED_LABEL, quote } from "../summary/untrusted.js";
 import { defineTool, type ServerDeps } from "../tool-kit.js";
 
@@ -95,7 +94,7 @@ export function registerAskHistory(server: McpServer, deps: ServerDeps): void {
           ...(ctx.deps.host !== undefined ? { host: ctx.deps.host } : {}),
         },
       );
-      const shaped = shapeHistory(answer, secrets(ctx.deps.env ?? process.env));
+      const shaped = shapeHistory(answer, makeSecretRedactor(ctx.deps.env ?? process.env));
       const data = {
         repo: shaped.repo,
         file: shaped.file,

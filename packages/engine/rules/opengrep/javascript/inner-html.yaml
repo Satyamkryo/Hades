@@ -1,0 +1,29 @@
+rules:
+  - id: hades.js.inner-html
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Assigning a non-literal string to innerHTML, outerHTML or insertAdjacentHTML
+      parses it as HTML, so input becomes markup and script. Build DOM nodes with
+      textContent or a sanitizer instead.
+    patterns:
+      - pattern-either:
+          - pattern: $E.innerHTML = $X
+          - pattern: $E.outerHTML = $X
+          - pattern: $E.insertAdjacentHTML($P, $X)
+      - pattern-not: $E.innerHTML = "..."
+      - pattern-not: $E.innerHTML = '...'
+      - pattern-not: $E.outerHTML = "..."
+      - pattern-not: $E.outerHTML = '...'
+      - pattern-not: $E.insertAdjacentHTML($P, "...")
+      - pattern-not: $E.insertAdjacentHTML($P, '...')
+    metadata:
+      cwe:
+        - "CWE-79"
+      owasp:
+        - "A03:2021 Injection"
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://owasp.org/Top10/A03_2021-Injection/
+      author: hades
+      rule-version: 1

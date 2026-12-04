@@ -1,4 +1,4 @@
-import { HadesAbortError, HadesConfigError, type GitHost, type LlmClient } from "@hades/engine";
+import { HadesAbortError, HadesConfigError, makeSecretRedactor, type GitHost, type LlmClient, type WardDeps } from "@hades/engine";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type {
@@ -9,7 +9,6 @@ import type {
 import { z } from "zod";
 import { log } from "./log.js";
 import { redactDeep } from "./redact.js";
-import { secrets } from "./env.js";
 
 export interface ServerDeps {
   hadesHome?: string;
@@ -18,6 +17,8 @@ export interface ServerDeps {
   /** Git host override for tests. When undefined, the engine default applies (the host of the repo remote). */
   host?: GitHost | null;
   env?: NodeJS.ProcessEnv;
+  /** Engine deps for the ward tool (tests inject fake Scanners here). */
+  ward?: WardDeps;
 }
 
 export interface ToolContext {
@@ -101,7 +102,8 @@ export function defineTool<I extends z.ZodType, O extends z.ZodType>(
           }
         },
       };
-      const redactAll = <T>(value: T): T => redactDeep(value, secrets(deps.env ?? process.env));
+      const redactor = makeSecretRedactor(deps.env ?? process.env);
+      const redactAll = <T>(value: T): T => redactDeep(value, redactor);
       const redactText = (text: string): string => redactAll(text);
       try {
         const { data, summary } = await def.run(args, ctx);

@@ -1,0 +1,17 @@
+rules:
+  - id: hades.js.prototype-pollution
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Assigning through a computed key inside a loop over object keys can write
+      __proto__, constructor or prototype and pollute every object. Skip those keys
+      or write only to fixed property names.
+    patterns:
+      - pattern-regex: '\[\s*[a-zA-Z_$][\w$]*\s*\]\s*='
+    metadata:
+      cwe:
+        - "CWE-1321"
+      references:
+        - https://cwe.mitre.org/data/definitions/1321.html
+      author: hades
+      rule-version: 1

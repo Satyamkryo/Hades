@@ -1,0 +1,22 @@
+rules:
+  - id: hades.js.jwt-none-or-decode
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Allowing the none algorithm accepts unsigned tokens, and trusting jwt.decode
+      without jwt.verify skips the signature check. Require a signed algorithm and
+      always verify before trusting the payload.
+    patterns:
+      - pattern-either:
+          - pattern-regex: 'algorithms\s*:\s*\[[^\]]*["'']none["'']'
+          - pattern-regex: 'jwt\.decode\('
+    metadata:
+      cwe:
+        - "CWE-347"
+      owasp:
+        - "A02:2021 Cryptographic Failures"
+      references:
+        - https://cwe.mitre.org/data/definitions/347.html
+        - https://owasp.org/Top10/A02_2021-Cryptographic_Failures/
+      author: hades
+      rule-version: 1

@@ -9,6 +9,8 @@ import { defaultHadesHome, legacyReportsDir, reportsDir as repoReportsDir } from
 import { migrateLegacyReports } from "../home/migrate.js";
 import { existingCommits } from "../git/verify-shas.js";
 import { validateRepo } from "../repo/validate.js";
+import { makeSecretRedactor } from "../secrets/redact.js";
+import { redactUnderworldReport } from "./redact-report.js";
 import type { CommitNote, SummonEntry, SummonLabel, UnderworldReport, UnguardedFix } from "./types.js";
 
 function canonicalExistingPath(value: string): string {
@@ -108,8 +110,8 @@ async function sameBytes(a: string, b: string): Promise<boolean> {
 
 /**
  * Find the newest summoning report for a repo in `<hadesHome>/<repo-id>/reports/` and
- * in the old shared folder `<hadesHome>/reports/` (a same-name copy is dropped only when
- * its bytes are identical; different bytes keep both). Legacy reports for this repo are moved first by `migrateLegacyReports`.
+ * in the old shared folder `<hadesHome>/reports/` (on a name in both folders the Repo folder
+ * copy always wins; a legacy copy with different bytes is skipped with one warning). Legacy reports for this repo are moved first by `migrateLegacyReports`.
  * Never changes a report's bytes or mtime; the only file operations are the legacy moves
  * in `migrateLegacyReports`.
  *
@@ -149,9 +151,14 @@ export async function findNewestReport<T extends { repo: string }>(
     for (const name of names.filter((n) => n.endsWith(".json"))) {
       const earlier = seen.get(name);
       if (earlier !== undefined) {
-        // Only an identical copy is a duplicate; a different report with the same name
-        // (left in the legacy folder by a migration conflict) is still listed.
-        if (await sameBytes(path.join(earlier, name), path.join(dir, name))) continue;
+        // The Repo folder copy always wins. An identical legacy copy is a plain duplicate;
+        // a different one (left by a migration conflict) is skipped with one warning.
+        if (!(await sameBytes(path.join(earlier, name), path.join(dir, name)))) {
+          warnings.push(
+            `skipped summoning report ${name} in ${dir}: a different report with that name is in the Repo folder`,
+          );
+        }
+        continue;
       } else {
         seen.set(name, dir);
       }
@@ -310,7 +317,7 @@ export async function readLatestReport(
   // Sound: `saveReport` only writes full `UnderworldReport` JSON and the schema
   // above is passthrough, so the remaining fields survived the round trip.
   const saved = data as unknown as UnderworldReport;
-  const report: UnderworldReport = {
+  const unredacted: UnderworldReport = {
     ...saved,
     // Before this spec resurrect always required an LLM, so a report without
     // a confirmation field was written by the LLM path.
@@ -330,6 +337,8 @@ export async function readLatestReport(
       llmErrors: llmErrors.length,
     },
   };
+  // Reports saved before this spec are covered on read.
+  const report = redactUnderworldReport(unredacted, makeSecretRedactor(process.env));
   return {
     found: true,
     path: newest.path,

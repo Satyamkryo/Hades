@@ -6,6 +6,10 @@ const MASK = "***";
  * Remove the API key from a string. Repeats until the key is gone (replacing one
  * occurrence can in theory join its neighbours into another one); if that does not
  * converge, the whole string is replaced.
+ *
+ * Kept for the exact-value uses in `llm/client.ts`, `hosts/github.ts`,
+ * `ask/ask-history.ts`, `summon/suggest-test.ts` and `resurrect.ts`.
+ * Everything else goes through the Shared helper in `secrets/redact.ts`.
  */
 export function redact(text: string, apiKey?: string): string {
   if (apiKey === undefined || apiKey === "") return text;
@@ -15,30 +19,6 @@ export function redact(text: string, apiKey?: string): string {
     out = out.split(apiKey).join(MASK);
   }
   return out.includes(apiKey) ? MASK : out;
-}
-
-/** Best-effort known key formats. Secrets in any other format are NOT caught. */
-const KEY_FORMATS: RegExp[] = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
-  /\bgh[pousr]_[A-Za-z0-9]{20,}/g,
-  /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g,
-  /\bsk-[A-Za-z0-9_-]{20,}/g,
-];
-const SECRET_VARIABLES = ["GITHUB_TOKEN", "HADES_GITHUB_ENTERPRISE_TOKEN", "HADES_LLM_API_KEY"];
-
-/**
- * Redact the given key and the token variables of the environment exactly, then known key
- * formats best-effort (GitHub tokens, AWS keys, `sk-` keys, private-key blocks).
- */
-export function redactSecrets(text: string, apiKey?: string): string {
-  let out = redact(text, apiKey);
-  for (const name of SECRET_VARIABLES) {
-    const value = process.env[name]?.trim();
-    if (value !== undefined && value !== "") out = redact(out, value);
-  }
-  for (const format of KEY_FORMATS) out = out.replace(format, MASK);
-  return out;
 }
 
 interface LeadingAssignment {

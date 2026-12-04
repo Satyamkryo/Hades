@@ -1,8 +1,7 @@
-import { submitOmens } from "@hades/engine";
+import { makeSecretRedactor, submitOmens } from "@hades/engine";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { shapeSubmitResult } from "../budget.js";
-import { secrets } from "../env.js";
 import { UNTRUSTED_LABEL, quote } from "../summary/untrusted.js";
 import { defineTool, type ServerDeps } from "../tool-kit.js";
 
@@ -24,7 +23,7 @@ const omenWire = z
       .unknown()
       .optional()
       .describe(
-        'Optional, up to 10: {kind:"commit",sha} | {kind:"echo",sourceId} | {kind:"haunted",file} | {kind:"escaped",sha}',
+        'Optional, up to 10: {kind:"commit",sha} | {kind:"echo",sourceId} | {kind:"haunted",file} | {kind:"escaped",sha} | {kind:"finding",id}',
       ),
     echo: z
       .unknown()
@@ -92,7 +91,7 @@ export function registerSubmitOmens(server: McpServer, deps: ServerDeps): void {
           env,
           ...(ctx.deps.hadesHome !== undefined ? { hadesHome: ctx.deps.hadesHome } : {}),
         });
-        const shaped = shapeSubmitResult(result, secrets(env));
+        const shaped = shapeSubmitResult(result, makeSecretRedactor(env));
         const lines: string[] = [
           `Omens for ${shaped.judgmentId}: ${shaped.accepted.length} accepted, ${shaped.rejected.length} rejected.`,
           `Verdict so far: critical ${shaped.counts.critical} · warning ${shaped.counts.warning} · nitpick ${shaped.counts.nitpick}` +

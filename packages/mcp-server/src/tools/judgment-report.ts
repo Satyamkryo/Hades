@@ -1,8 +1,7 @@
-import { readLatestVerdict } from "@hades/engine";
+import { makeSecretRedactor, readLatestVerdict } from "@hades/engine";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { shapeVerdict } from "../budget.js";
-import { secrets } from "../env.js";
 import { UNTRUSTED_LABEL, quote } from "../summary/untrusted.js";
 import { defineTool, type ServerDeps } from "../tool-kit.js";
 
@@ -41,7 +40,7 @@ export function registerJudgmentReport(server: McpServer, deps: ServerDeps): voi
           for (const warning of latest.warnings.slice(0, 5)) lines.push(`Warning: ${quote(warning, 200)}`);
           return { data: { found: false as const, warnings: latest.warnings }, summary: lines.join("\n") };
         }
-        const shaped = shapeVerdict(latest, secrets(env));
+        const shaped = shapeVerdict(latest, makeSecretRedactor(env));
         const c = shaped.verdict.counts;
         const lines: string[] = [
           `Latest Judgment ${shaped.verdict.judgmentId} for ${shaped.verdict.repo}: critical ${c.critical} · warning ${c.warning} · nitpick ${c.nitpick}.`,

@@ -31,6 +31,14 @@ describe("instructions", () => {
     expect(INSTRUCTIONS.length).toBeLessThan(1500);
   });
 
+  it("includes the Labels sentence", () => {
+    expect(INSTRUCTIONS).toContain(
+      "Labels: escaped = Escaped soul (tests miss the old bug), buried = Buried (tests catch it), lost = Lost (the run could not decide).",
+    );
+    expect(INSTRUCTIONS).toContain("summarise the findings for the user. Labels:");
+    expect(INSTRUCTIONS.length).toBeLessThan(1500);
+  });
+
   it("is sent on initialize", async () => {
     const { client, close } = track(await connect());
     expect(client.getInstructions()).toBe(INSTRUCTIONS);

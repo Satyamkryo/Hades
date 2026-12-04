@@ -1,0 +1,21 @@
+rules:
+  - id: hades.js.open-redirect
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Redirecting to a request value lets an attacker send users to another site.
+      Redirect only to a fixed allowlist of paths instead.
+    patterns:
+      - pattern-either:
+          - pattern-regex: '\.redirect\(.*req\.(query|params|body)'
+          - pattern-regex: '\.location\(.*req\.(query|params|body)'
+    metadata:
+      cwe:
+        - "CWE-601"
+      owasp:
+        - "A01:2021 Broken Access Control"
+      references:
+        - https://cwe.mitre.org/data/definitions/601.html
+        - https://owasp.org/Top10/A01_2021-Broken_Access_Control/
+      author: hades
+      rule-version: 1

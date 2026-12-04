@@ -23,16 +23,18 @@ When history is thin, it falls back to reviewing the diff and the code itself.
 | Pull requests | Cerberus, the PR reviewer, on GitHub (github.com and Enterprise Server) |
 | Local repos | No git host needed: uncommitted and committed scopes work offline |
 | On-premise | Self-hosted by default; every git host URL and LLM endpoint is configurable |
-| Desktop app | Dashboard, chat about the repo, scans; uses its own LLM settings |
+| Dashboard | A live monitor in its own app window, opened by the MCP server: what Hades is doing, which files it reads, and its saved results. Read-only; Kiro does the reasoning |
 
-Later surfaces: an IDE extension for inline comments (dropped for now: Hades already runs in
+Later surfaces: a standalone AI mode and repo chat in the dashboard, a packaged desktop app,
+an IDE extension for inline comments (dropped for now: Hades already runs in
 Kiro IDE and Kiro CLI through MCP). Later git hosts: GitLab (cloud and self-managed),
 Bitbucket (Cloud and Data Center) and Azure DevOps (Services and Server).
 
 ## Features
 
-**Status.** Built today: Judgment, Summoning (feature 2) and the history tools in the MCP server.
-In this build, not built yet: Warding, the desktop app, Phantom, Cerberus (GitHub
+**Status.** Built today: Judgment, Summoning (feature 2), Warding (feature 3) and
+the history tools in the MCP server.
+In this build, not built yet: the dashboard, Phantom, Cerberus (GitHub
 only) and The Archive. Later: GitLab, Bitbucket, Azure DevOps, the IDE extension, and API,
 load, UX and penetration testing. The sections below describe the intended design, not what
 works now. User-facing text never describes an unbuilt feature as available.
@@ -76,10 +78,13 @@ Every comment (an "omen") contains:
 6. Delete the worktree. Report SHA, message, files, label, test output excerpt, totals.
 7. Suggest a test that would catch each escaped bug — shown, never added.
 
-### 3. Warding (quality and security scan, in this build, not built yet)
+### 3. Warding (quality and security scan, built)
 
-Hades orchestrates open-source scanners that the user has installed and turns their raw
-output into omens. It does not ship or copy their code.
+Hades runs open-source scanners as separate programs, each on a temporary copy
+of the files, never in the repo. Each scanner is installed by the user, or
+downloaded by Hades unchanged from the official release at a pinned version and
+SHA-256 into `~/.hades/external-tools/`, only when `HADES_AUTO_INSTALL=1` is
+set; never bundled, vendored or copied into this repo.
 
 | Check | Tool | License |
 | --- | --- | --- |
@@ -87,12 +92,19 @@ output into omens. It does not ship or copy their code.
 | Leaked secrets | gitleaks | MIT |
 | Vulnerable dependencies | OSV-Scanner | Apache-2.0 |
 
-Flow: detect which tools are installed → run them on the review scope (changed files only
-for a PR) → parse JSON/SARIF into one `Finding` shape → LLM triage (drop false positives,
-merge duplicates, explain, suggest a fix diff, add echoes) → omens.
+Flow: detect the installed scanner; download a missing one into the External tools folder
+only when `HADES_AUTO_INSTALL=1` is set, otherwise report it `notInstalled` with the
+install hint → run it on the scan scope (the changed files of a Judgment, or the whole repo) → parse
+JSON into one `Finding` shape → the Host AI triages (drops false positives,
+merges duplicates, explains, suggests a fix diff, cites Findings in Omens as
+`{ kind: "finding", id }`) → verdict. Hades itself makes no LLM call for
+triage; the Host AI is the brain.
 
-A missing tool is skipped with a clear message naming it and how to install it. Never fail
-the whole review because one scanner is missing.
+A scanner that cannot run is reported with its status, the reason, and how to
+install it, and the other scanners still run. Never fail the whole Warding
+because one scanner is missing. Hades never opens secret files itself;
+gitleaks may scan them in place (read-only) and reports only path, line range
+and rule id.
 
 Rule pack: Hades writes its own Opengrep rules from public sources (OWASP Top 10, CWE).
 **Never use or adapt Semgrep-maintained rules**: their license forbids use in competing
@@ -186,7 +198,7 @@ Echo: "added retry because payment API times out" (PR #57, said)
 ## Architecture
 
 ```
-Kiro CLI · Kiro IDE (MCP host)      Cerberus (PR reviewer)      Desktop app
+Kiro CLI · Kiro IDE (MCP host)      Cerberus (PR reviewer)      Dashboard
               │ MCP                         │                          │
               └──────────────── Hades engine ──────────────────────────┘
    history reader · resurrector · reviewer · runners · comment renderer · memory writer
@@ -198,7 +210,8 @@ Kiro CLI · Kiro IDE (MCP host)      Cerberus (PR reviewer)      Desktop app
 - Through an MCP host, the host's model is the brain and Hades is the toolbox. Hades makes
   its own LLM calls only for narrow structured steps (bug-fix confirmation, triage), using
   any OpenAI-compatible endpoint.
-- Standalone surfaces (Cerberus, the desktop app) use Hades's own LLM settings.
+- Cerberus posts verdicts the host's model already wrote. The dashboard only shows Hades's
+  activity and saved results; it has no AI of its own (a standalone AI mode comes later).
 - **Git hosts** sit behind one `GitHost` interface: read (PRs/MRs for a commit, issues, PR
   diff) and write (post a review). The engine never knows which host it is talking to.
   Adapter in this build: GitHub (github.com and Enterprise Server). GitLab comes later.
@@ -209,8 +222,9 @@ Kiro CLI · Kiro IDE (MCP host)      Cerberus (PR reviewer)      Desktop app
 
 MCP tools (built): `summon(repo)`, `resurrect(repo, limit?, shas?, suggestTests?)`, `resurrection_report(repo)`,
 `ask_history(repo, file, lines?, symbol?)`, `rank_haunted(repo)`, `hades_guide(name)`,
-`judge(repo, target?, files?, page?, judgmentId?)`, `submit_omens(judgmentId, omens, summary?)`, `judgment_report(repo)`.
-In this build, not built yet: `ward(scope, target?)`,
+`judge(repo, target?, files?, page?, judgmentId?)`, `submit_omens(judgmentId, omens, summary?)`, `judgment_report(repo)`,
+`ward(repo, judgmentId?, scanners?, page?, wardId?, timeoutSeconds?)`, `ward_report(repo, wardId?, page?)`.
+In this build, not built yet:
 `phantom(url, flow?, testId?)`, `remember(repo)`.
 
 ## Stack
@@ -232,7 +246,8 @@ In this build, not built yet: `ward(scope, target?)`,
 packages/engine        pure logic, no UI, testable alone
 packages/mcp-server    thin MCP layer over the engine
 packages/cerberus      (in this build, not built yet) PR reviewer: posts reviews to GitHub
-packages/app           (in this build, not built yet) desktop app: dashboard, chat, scans
+packages/mcp-server/src/dashboard  (in this build, not built yet) live monitor: activity feed,
+                       local read-only dashboard server, app window
 packages/vscode-ext    omens inline in Kiro IDE (later; dropped for now)
 demo/                  scripts that clone demo repos at runtime
 THIRD_PARTY_LICENSES   every external tool Hades calls, with its license
@@ -257,8 +272,10 @@ THIRD_PARTY_LICENSES   every external tool Hades calls, with its license
 
 ## Licensing rules
 
-- External tools are run as separate programs that the user installed. Do not vendor,
-  bundle or copy their source code into this repo.
+- External tools are run as separate programs installed by the user, or downloaded
+  by Hades unchanged from the official release at a pinned version and SHA-256,
+  into `~/.hades/external-tools/`; never bundled, vendored or copied into this
+  repo.
 - When learning from another project's code, describe its behavior in a spec in your own
   words and build from the spec. Never paste or closely mirror its code, especially from
   AGPL, GPL or LGPL projects.
@@ -278,7 +295,8 @@ THIRD_PARTY_LICENSES   every external tool Hades calls, with its license
 - Kiro writes specs. One spec per feature (requirements → design → tasks), in
   `.kiro/specs/<feature>/`. Get approval before moving to the next file.
 - Build order: summoning engine → history reader + MCP server → git host interface →
-  reviewer → Warding → desktop app → Phantom → Cerberus → memory + hooks → later features.
+  reviewer (Judgment) → Warding → The Archive (memory + hooks) → Cerberus → Phantom →
+  dashboard → later features.
 - Each phase ends with a checkpoint that must pass before the next.
 - Ask before writing code when the approach is unclear.
 - Git: commits are authored by the repo owner only. Never add AI co-authors,

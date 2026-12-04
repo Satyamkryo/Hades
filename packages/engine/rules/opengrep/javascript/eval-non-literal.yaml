@@ -1,0 +1,22 @@
+rules:
+  - id: hades.js.eval-non-literal
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      eval() runs this string as code, and the string is not a fixed literal. If any part
+      comes from input, that input becomes code. Parse the data instead (for example with
+      JSON.parse) or call the function directly.
+    patterns:
+      - pattern: eval($ARG)
+      - pattern-not: eval("...")
+      - pattern-not: eval('...')
+    metadata:
+      cwe:
+        - "CWE-95"
+      owasp:
+        - "A03:2021 Injection"
+      references:
+        - https://cwe.mitre.org/data/definitions/95.html
+        - https://owasp.org/Top10/A03_2021-Injection/
+      author: hades
+      rule-version: 1

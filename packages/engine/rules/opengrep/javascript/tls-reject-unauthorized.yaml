@@ -1,0 +1,19 @@
+rules:
+  - id: hades.js.tls-reject-unauthorized
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      rejectUnauthorized false disables certificate checks, so any certificate is
+      accepted. Remove the option or set it to true.
+    patterns:
+      - pattern-regex: 'rejectUnauthorized\s*:\s*false'
+    metadata:
+      cwe:
+        - "CWE-295"
+      owasp:
+        - "A07:2021 Identification and Authentication Failures"
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://owasp.org/Top10/A07_2021-Identification_and_Authentication_Failures/
+      author: hades
+      rule-version: 1

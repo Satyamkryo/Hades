@@ -17,6 +17,7 @@ import { KNOWN_GUIDES, readGuide } from "../src/guides.js";
 import { awaitNoNewLeftovers } from "./helpers/leftovers.js";
 import type { RunSlot } from "../src/run-slot.js";
 import { redactDeep } from "../src/redact.js";
+import { makeSecretRedactor } from "@hades/engine";
 import { connect } from "./helpers/client.js";
 import { setupCleanEnv } from "./helpers/env.js";
 
@@ -562,7 +563,7 @@ describe("server pure properties", () => {
             nested: { joined: texts.join("~"), count: texts.length },
             whole: secrets[0]!,
           };
-          const out = redactDeep(value, secrets);
+          const out = redactDeep(value, makeSecretRedactor({}, secrets));
           const text = JSON.stringify(out);
           for (const s of secrets) {
             expect(text).not.toContain(s);

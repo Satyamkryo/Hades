@@ -1,14 +1,14 @@
 # Product: Hades
 
 Hades is an underworld-themed code review and testing suite. It runs in Kiro CLI and Kiro IDE
-through MCP and as a desktop app, reviews pull requests on GitHub (github.com and Enterprise
+through MCP, with a live dashboard window that shows what it is doing, reviews pull requests on GitHub (github.com and Enterprise
 Server), and works on local repos with no git host. It reviews, scans and tests code and
 suggests fixes ("omens"). It NEVER modifies the user's code.
 
-Status: built today are Judgment, Summoning and the history tools (`summon`, `resurrect`,
+Status: built today are Judgment, Summoning, Warding and the history tools (`summon`, `resurrect`,
 `resurrection_report`, `ask_history`, `rank_haunted`, `hades_guide`, `judge`,
-`submit_omens`, `judgment_report`) through the MCP server.
-In this build, not built yet: Warding, the desktop app, Phantom, Cerberus (GitHub
+`submit_omens`, `judgment_report`, `ward`, `ward_report`) through the MCP server.
+In this build, not built yet: the dashboard, Phantom, Cerberus (GitHub
 only) and The Archive. Later: GitLab, Bitbucket, Azure DevOps, the IDE extension, and API,
 load, UX and penetration testing. User-facing text never describes an unbuilt feature as
 available.
@@ -19,15 +19,20 @@ Features:
 - Summoning (built): undo past bug fixes in a temporary git worktree and run the repo's tests, to
   prove which old bugs the current tests would miss. Results: "escaped soul" (tests miss
   it), "buried" (tests catch it), "lost" (could not decide).
-- Warding (in this build, not built yet): quality and security scan through installed open-source scanners (Opengrep with
-  Hades's own rules, gitleaks, OSV-Scanner), triaged by the LLM into omens.
+- Warding (built): quality and security scan with open-source scanners (Opengrep with
+  Hades's own rules, gitleaks, OSV-Scanner) on a temporary copy of the files. Each
+  scanner is installed by the user, or downloaded by Hades unchanged from the official
+  release at a pinned version and SHA-256 into `~/.hades/external-tools/`, only when
+  `HADES_AUTO_INSTALL=1` is set. The Host AI triages the Findings into omens.
 - Phantom (in this build, not built yet): write and run a Playwright test for a flow of a running app (localhost or an
   allowlisted host), report what broke.
 - The Archive (in this build, not built yet): bug-history steering files and a warning hook, only on request.
 
-Desktop app (in this build, not built yet): dashboard, chat about the repo, scans.
+Dashboard (in this build, not built yet): a live monitor in its own app window, opened by the MCP
+server on the first tool call: what Hades is doing, which files it reads, and its saved results.
+Read-only, with no AI of its own; Kiro does the reasoning.
 
-Later: API testing, load testing, UI/UX and workflow checks, penetration testing, an IDE
+Later: a standalone AI mode and repo chat in the dashboard, a packaged desktop app, API testing, load testing, UI/UX and workflow checks, penetration testing, an IDE
 extension (dropped for now: Hades already runs in Kiro IDE and Kiro CLI through MCP), GitLab,
 Bitbucket and Azure DevOps.
 

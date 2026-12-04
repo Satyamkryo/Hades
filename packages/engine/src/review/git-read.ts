@@ -2,7 +2,7 @@ import { copyFile, mkdtemp, rm, stat, utimes } from "node:fs/promises";
 import { readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { INDEX_COPY_PREFIX, runGit, type GitResult, type RunGitOptions } from "../git/exec.js";
+import { INDEX_COPY_PREFIX, runGit, runGitBuffer, type GitBufferResult, type GitResult, type RunGitOptions } from "../git/exec.js";
 import { registerTemp } from "../summon/temp-registry.js";
 
 /** The empty tree. SHA-1 only; `validateRepo` rejects SHA-256 repos. */
@@ -19,6 +19,18 @@ export function reviewGit(
   opts: RunGitOptions = {},
 ): Promise<GitResult> {
   return runGit(repo, ["--no-optional-locks", "-c", "core.quotePath=false", ...args], opts);
+}
+
+/**
+ * Read-only wrapper around `runGitBuffer`: optional locks off,
+ * `core.quotePath=false`, stdout as a Buffer (for `cat-file --batch`).
+ */
+export function reviewGitBuffer(
+  repo: string,
+  args: string[],
+  opts: RunGitOptions = {},
+): Promise<GitBufferResult> {
+  return runGitBuffer(repo, ["--no-optional-locks", "-c", "core.quotePath=false", ...args], opts);
 }
 
 /** `<path>` when it is a regular file (links followed), else `undefined`. */

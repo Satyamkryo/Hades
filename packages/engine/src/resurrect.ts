@@ -18,6 +18,8 @@ import { confirmCandidates, type ConfirmedFix } from "./llm/confirm-loop.js";
 import { readLlmEnv } from "./llm/env.js";
 import type { LlmClient } from "./llm/types.js";
 import { redact, redactOptions } from "./report/redact.js";
+import { redactUnderworldReport } from "./report/redact-report.js";
+import { makeSecretRedactor } from "./secrets/redact.js";
 import type { CommitNote, SummonEntry, UnguardedFix, UnderworldReport } from "./report/types.js";
 import { verifyAndTotal, type PhaseTotals, type UnverifiedReport } from "./report/verify.js";
 import { hasTestSuite } from "./repo/test-suite.js";
@@ -99,6 +101,8 @@ export async function resurrect(
   throwIfAborted(signal);
   const apiKey = process.env["HADES_LLM_API_KEY"]?.trim() || undefined;
   const safeOptions = (): ResolvedOptions => redactOptions(opts, apiKey);
+  const redactor = makeSecretRedactor(process.env, apiKey !== undefined ? [apiKey] : []);
+  const clean = (report: UnderworldReport): UnderworldReport => redactUnderworldReport(report, redactor);
   const emit = (event: ProgressEvent): void => {
     if (deps.onProgress === undefined) return;
     try {
@@ -119,7 +123,7 @@ export async function resurrect(
 
   if (baseSha === undefined) {
     // Empty repo: nothing to scan, and no commit to verify.
-    return {
+    return clean({
       status: "ok",
       repo,
       baseSha: "",
@@ -133,7 +137,7 @@ export async function resurrect(
       llmErrors: [],
       totals: { ...emptyPhase, processed: 0, escaped: 0, buried: 0, lost: 0, unguarded: 0 },
       droppedUnverified: [],
-    };
+    });
   }
 
   const commits = await scanCommits(repo, opts.maxCommits, baseSha);
@@ -213,10 +217,12 @@ export async function resurrect(
   // No Candidates: no LLM env, worktree or tests needed. Host-chosen fixes are
   // summoned even when the scan selected none.
   if (selection.candidates.length === 0 && hostChosen === undefined) {
-    return verifyAndTotal(
-      repo,
-      { ...base, status: noTests ? "no-tests" : "ok", confirmation: "rules", deps: NO_DEPS },
-      phase(0, 0, 0),
+    return clean(
+      await verifyAndTotal(
+        repo,
+        { ...base, status: noTests ? "no-tests" : "ok", confirmation: "rules", deps: NO_DEPS },
+        phase(0, 0, 0),
+      ),
     );
   }
 
@@ -259,10 +265,12 @@ export async function resurrect(
           cleanupError: result.cleanupError,
         };
     if (!result.passed) {
-      return verifyAndTotal(
-        repo,
-        { ...base, status: "baseline-failed", confirmation: choiceConfirmation, deps: planInfo(plan), baseline },
-        phase(0, 0, 0),
+      return clean(
+        await verifyAndTotal(
+          repo,
+          { ...base, status: "baseline-failed", confirmation: choiceConfirmation, deps: planInfo(plan), baseline },
+          phase(0, 0, 0),
+        ),
       );
     }
   }
@@ -360,7 +368,7 @@ export async function resurrect(
   emit({ phase: "done" });
   // The completion listener may itself cancel the run.
   throwIfAborted(signal);
-  return report;
+  return clean(report);
 }
 
 /** Attach Test context to each Escaped entry. A failure adds one warning; an abort propagates. */

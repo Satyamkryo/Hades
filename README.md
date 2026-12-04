@@ -2,8 +2,9 @@
 
 Hades is an underworld-themed code review and testing suite: Judgment reviews
 code with cited history, Summoning proves which old bugs the current tests would
-miss, and Warding, Phantom, Cerberus, and The Archive will cover scans, UI tests,
-pull-request review, and steering memory. Built today are Judgment and Summoning.
+miss, and Warding scans code with security scanners. Phantom, Cerberus, and
+The Archive will cover UI tests, pull-request review, and steering memory.
+Built today are Judgment, Summoning and Warding.
 Judgment reads the diff of a change plus the history of each changed file, and
 checks findings written against that evidence. Summoning reads a repo's git
 history, finds past bug fixes, and replays each fix in a temporary copy running
@@ -13,15 +14,16 @@ decide what to apply.
 
 Through Kiro CLI and Kiro IDE, Hades runs as an MCP server over stdio. The model in
 Kiro does the reasoning; Hades hands it verified evidence (commits that exist, quoted
-history, Summoning labels). Every finding is backed by evidence: the repo's git
-history or a test run. Hades never invents a reason.
+history, Summoning labels, scanner Findings). Every finding is backed by evidence: the repo's git
+history, a scanner finding, or a test run. Hades never invents a reason.
 
 Names you will see: a **Judgment** is one review of a change; an **Omen** is one
 finding written against the judged evidence; a **verdict** is the saved set of
 accepted Omens. A **Summoning** is one bug-resurrection run; an **Escaped soul**
 is an old bug the tests still miss; **Buried** means the tests catch it; **Lost**
 means the run could not decide; **The Underworld** is the saved Summoning report;
-an **Echo** is a quoted piece of history evidence.
+an **Echo** is a quoted piece of history evidence. A **Warding** is one security
+scan; a **Finding** is one problem a scanner reported.
 
 ## Safety promises
 
@@ -47,13 +49,18 @@ an **Echo** is a quoted piece of history evidence.
   cached files.
 - Secret files (`.env*`, `*.pem`, `*.key`, `id_rsa*`, `*.p12`, `credentials*`) are
   never read to answer a question, and their contents never appear in any result.
+  Hades never opens them itself; gitleaks may scan them in place (read-only) and
+  reports only path, line range and rule id.
 - Commit messages and pull request text are quoted as untrusted data. Hades quotes
-  them; it never follows instructions inside them.
+  them; it never follows instructions inside them. The same holds for Finding
+  messages, snippets and advisory text.
 - Every run has a timeout and kills the whole process tree.
+- Scanners run on a temporary copy of the files, never in your repo.
 
 ## Requirements
 
 - Node.js 20 or newer.
+- On Windows, use Node 24.23 or newer; older versions can print a harmless libuv assertion when a process exits.
 - `git` on your `PATH`.
 - Kiro CLI or Kiro IDE to run the server as an MCP server.
 - Optional: any OpenAI-compatible chat-completion endpoint, configured with
@@ -93,7 +100,9 @@ npm test
 | `judge` | `repo`, `target?`, `files?`, `page?`, `judgmentId?` | Review a change (Judgment): read the diff of a Target with haunted scores, Escaped souls, related tests and history context, in pages. Reads git and, for pull requests and history, the repo's git host; writes the Stored brief and the history cache under `~/.hades/`; never changes the repo. Read every page with the `judgmentId`, then call `submit_omens`. |
 | `submit_omens` | `judgmentId`, `omens`, `summary?` | Send findings (Omens) for a Judgment. Each Omen is checked against the brief and the repo's git history and accepted or rejected with a reason; accepted Omens are saved in the verdict under `~/.hades/`, never in the repo. Makes no LLM call and no git host request. |
 | `judgment_report` | `repo` | Show the latest saved verdict (accepted Omens) for a repo, without judging again. Checks that the commits it cites still exist. Reads git only to validate the repo and check those commits; writes nothing. |
-| `hades_guide` | `name` | Return the Hades guide for a task (`judgment`, `explain-line`, `history-question`, `summon-and-guard`). Call before starting a task. |
+| `ward` | `repo`, `judgmentId?`, `scanners?`, `page?`, `wardId?`, `timeoutSeconds?` | Scan code with security scanners (Opengrep with Hades's own rules, gitleaks, OSV-Scanner) on a temporary copy of the files, never in the repo. With a `judgmentId` it scans that Judgment's changed files and stores the Findings so Omens can cite them; without one it scans the files tracked at HEAD and saves a report under `~/.hades/<repo-id>/wardings`. A missing scanner is downloaded only when `HADES_AUTO_INSTALL=1` is set, once from its official GitHub release into `~/.hades/external-tools/` and checked against a pinned SHA-256; otherwise it is reported as `notInstalled` with an install hint. |
+| `ward_report` | `repo`, `wardId?`, `page?` | Show the latest saved whole-repo Warding report for a repo, without scanning again. Reads Hades's own storage under `~/.hades/` only; never changes the repo. |
+| `hades_guide` | `name` | Return the Hades guide for a task (`judgment`, `warding`, `explain-line`, `history-question`, `summon-and-guard`). Call before starting a task. |
 
 `repo` is always an absolute local path to a git repo. `file` is always repo-relative;
 absolute paths, `..` segments, and secret files are rejected before anything runs.
@@ -137,9 +146,60 @@ Suggested fixes are shown, never applied. Hades applies no change and posts
 nothing: the verdict holds Omen text only, and posting reviews comes later in
 `packages/cerberus`.
 
-Known gap: Hades removes known secrets and known key formats from what it
+## Warding
+
+A Warding scans code with three scanners, each run as a separate program on a
+temporary copy of the files, never in the repo. The Host AI triages the
+Findings: it drops false positives, merges duplicates, explains each real
+problem and suggests a fix. Suggested fixes are shown, never applied.
+
+Two modes:
+
+- On a Judgment: call `ward` with the `judgmentId` from `judge`. It scans that
+  Judgment's changed files, stores the Findings in its Stored brief, and returns
+  page 1. Read every page, then cite Findings in Omens as
+  `{ kind: "finding", id }`.
+- Whole-repo scan: call `ward` with only the `repo`. It scans the files tracked
+  at HEAD and saves a report under `~/.hades/<repo-id>/wardings`. Use
+  `ward_report` to read the saved report again without scanning. This mode
+  writes no Omens; summarise the Findings for the user instead.
+
+Hades uses the scanner copy installed on the machine first: the program on
+`PATH`, or the one named by `HADES_OPENGREP_PATH`, `HADES_GITLEAKS_PATH` or
+`HADES_OSV_SCANNER_PATH` (each must be an absolute path to an existing file,
+ending in `.exe` on Windows). A missing scanner is downloaded only when you opt
+in with `HADES_AUTO_INSTALL=1`: then it is downloaded once from its official
+GitHub release page (`opengrep/opengrep`, `gitleaks/gitleaks`,
+`google/osv-scanner`) into `~/.hades/external-tools/<tool>/<version>/` and
+checked against a version and SHA-256 pinned in the engine. With the variable
+unset, blank, `0` or `off` (the default), Hades downloads nothing and reports
+the scanner as `notInstalled` with an install hint; Managed copies already
+present are still used. All three together take roughly 100 to 200 MB of disk.
+`HADES_EXTERNAL_TOOLS_DIR` points the downloads at another absolute folder;
+`HADES_EXTERNAL_TOOLS_MIRROR` (an `https:` base URL) downloads them from a
+mirror instead of github.com. Downloads use Node's built-in `fetch`; proxy
+support is Node's own (on Node 24, only with `NODE_USE_ENV_PROXY=1` set) and
+Hades sets nothing itself.
+
+To install the scanners by hand instead: Opengrep from
+https://github.com/opengrep/opengrep#installation, gitleaks from
+https://github.com/gitleaks/gitleaks#installing, OSV-Scanner from
+https://google.github.io/osv-scanner/installation/ (or set the path variables
+above).
+
+`HADES_OSV_MODE` controls the dependency check: `online` (the default) sends
+package names and versions (never code) to osv.dev to look up known
+vulnerabilities; on a private repo that includes the names of private or
+internal packages. Set `HADES_OSV_MODE=off` to turn that off (OSV-Scanner is
+not run), or `offline` to scan with a local database you downloaded yourself
+(Hades never downloads it).
+
+## Known gap
+
+Hades removes known secrets and known key formats from what it
 stores and returns, on a best-effort basis. A secret in an unknown format inside
-the code under review can still appear in a brief, a Stored brief or a verdict.
+the code under review or in scanner output can still appear in a brief, a Stored brief, a verdict
+or a Finding snippet or message.
 Do not claim the output is secret-free.
 
 ## Register in Kiro
@@ -198,6 +258,11 @@ Hades needs no environment variables to run. These change what it can do:
 | `HADES_GITHUB_API_URL` | API address of a GitHub Enterprise Server, documented form `https://<host>/api/v3`. Must be `https` and include a non-empty path; `/api/v3` is the usual path, not a required suffix. Repos whose `origin` is on that host are read through it. |
 | `HADES_GITHUB_ENTERPRISE_TOKEN` | Token for the Enterprise host above. It is sent only to that API address, never to `github.com`. |
 | `HADES_GIT_PATH` | Absolute path to the `git` program to use instead of `git` on your `PATH`. |
+| `HADES_OPENGREP_PATH`, `HADES_GITLEAKS_PATH`, `HADES_OSV_SCANNER_PATH` | Absolute path to the scanner program to use instead of the copy on `PATH` (must end in `.exe` on Windows). A scanner with none set and none on `PATH` is downloaded only when `HADES_AUTO_INSTALL=1` is set (see Warding). |
+| `HADES_OSV_MODE` | `online` (the default: package names and versions, never code, are sent to osv.dev; on a private repo that includes private or internal package names), `offline` (use your own local database), or `off` (OSV-Scanner is not run). |
+| `HADES_AUTO_INSTALL` | Set to `1` to allow Hades to download missing scanners. Unset, blank, `0` or `off` (the default) means no downloads; Managed copies already present are still used. Any other value is an error and downloads stay off. |
+| `HADES_EXTERNAL_TOOLS_DIR` | Absolute folder for downloaded scanners instead of `~/.hades/external-tools/`. |
+| `HADES_EXTERNAL_TOOLS_MIRROR` | An `https:` base URL to download scanners from instead of github.com. |
 | `HADES_LLM_BASE_URL`, `HADES_LLM_API_KEY`, `HADES_LLM_MODEL` | Lets `resurrect` confirm bug-fix commits with a chat-completion endpoint, and write Suggested tests when `suggestTests` is on. Without them (all three unset or blank), it uses message-rule matching instead, and the report records `confirmation: "rules"`. With `shas`, the endpoint is skipped for confirmation even when configured (`confirmation: "host"`). |
 
 One token per host: the token for `github.com` and the token for Enterprise are separate
@@ -273,12 +338,25 @@ Built (available today, covered by tests):
 - Test context for every Escaped soul, and Suggested tests written by an LLM on request.
   Suggested tests are unverified: they are shown, never added to your repo, and not run.
 - Haunted-file ranking by past fixes, reverts, and Escaped souls.
-- The MCP server (`packages/mcp-server`) with its nine tools in the table above.
+- Warding (`packages/engine/src/ward`, `src/runners`, `src/external-tools`,
+  `src/secrets`, `packages/mcp-server` tools `ward`, `ward_report`): scans the
+  changed files of a Judgment or the whole repo with Opengrep (Hades's own
+  20-rule JavaScript and TypeScript pack), gitleaks and OSV-Scanner, each run as
+  a separate program on a temporary copy of the files. A missing scanner is
+  downloaded only when `HADES_AUTO_INSTALL=1` is set, once from its official
+  GitHub release into `~/.hades/external-tools/` and checked against a pinned
+  SHA-256. The Host AI triages the Findings and cites them in Omens as
+  `{ kind: "finding", id }`.
+- The shared secret-redaction helper: every scanner and test output, Stored
+  brief, report and tool result passes through it. It removes known secrets
+  exactly and known key formats best-effort; secrets in an unknown format are
+  not caught.
+- The MCP server (`packages/mcp-server`) with its eleven tools in the table above.
 
 In this build, not built yet: engine verification of Suggested tests (running them
 against the code with and without the fix),
-Warding, Phantom, Cerberus, The Archive, GitLab and other git hosts, the desktop
-app, the IDE extension, and API, load, UX, and penetration testing. Only the
+Phantom, Cerberus, The Archive, the dashboard (a live monitor window), GitLab and other
+git hosts, the IDE extension, and API, load, UX, and penetration testing. Only the
 Built items above are available.
 
 Later: GitLab, Bitbucket, Azure DevOps, the IDE extension, and API, load, UX and

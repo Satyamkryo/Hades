@@ -2,7 +2,7 @@
 
 - TypeScript everywhere, strict mode, Node.js 20+. ES modules.
 - Monorepo with npm workspaces: packages/engine, packages/mcp-server, packages/cerberus,
-  packages/app, and later packages/vscode-ext (planned).
+  and later packages/vscode-ext (planned). The dashboard lives in packages/mcp-server.
 - The engine has no MCP, VS Code or git host SDK dependencies, so it can be tested alone.
 - MCP: official MCP TypeScript SDK, stdio transport (packages/mcp-server only).
 - Git: real git through `node:child_process` `execFile` with an argument array (`git` on
@@ -23,8 +23,9 @@
   `HADES_LLM_API_KEY` and `HADES_LLM_MODEL`. LLM output must be JSON validated with zod;
   invalid output is dropped.
 - Runners (external tools): one file per tool in `engine:src/runners/`. Each runner:
-  1. checks the tool is installed (on `PATH` or at a configured path) and reports a clear
-     "not installed" result with an install hint if not;
+  1. finds the tool (on `PATH`, at a configured path, or a Managed copy downloaded into
+     `~/.hades/external-tools/`) and reports a clear `notInstalled` / `tooOld` result
+     with an install hint when no copy can be used;
   2. runs it with `execFile`, an argument array, a timeout, and kills the process tree on
      timeout;
   3. parses its JSON or SARIF output with zod into a typed result;
@@ -70,4 +71,7 @@
   - runs gitleaks always with `--redact`, and still checks its output;
   - cannot guarantee that secrets in an unknown format are caught. Say so in the specs and
     docs; never claim output is secret-free.
-- External tools are separate programs the user installed. Never vendor or copy their code.
+- External tools are separate programs installed by the user, or downloaded by Hades
+  unchanged from the official release at a pinned version and SHA-256, into
+  `~/.hades/external-tools/`, only when `HADES_AUTO_INSTALL=1` is set; never bundled,
+  vendored or copied into this repo. Never vendor or copy their code.

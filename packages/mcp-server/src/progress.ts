@@ -1,4 +1,4 @@
-import type { JudgmentProgressEvent, ProgressEvent } from "@hades/engine";
+import type { JudgmentProgressEvent, ProgressEvent, WardProgressEvent } from "@hades/engine";
 import { log } from "./log.js";
 import type { RunSlot } from "./run-slot.js";
 import type { ToolContext } from "./tool-kit.js";
@@ -91,6 +91,41 @@ export function createJudgmentProgressSink(ctx: ToolContext): (event: JudgmentPr
     if (ctx.progressToken === undefined) return;
     void ctx
       .sendProgress(describeJudgment(event), progress, total !== undefined ? Math.max(total, progress) : undefined)
+      .catch((error: unknown) =>
+        log("error", `progress send failed: ${error instanceof Error ? error.message : String(error)}`),
+      );
+  };
+}
+
+function describeWard(event: WardProgressEvent): string {
+  switch (event.kind) {
+    case "snapshot":
+      return `Scan snapshot: ${event.files} files`;
+    case "scanner-start":
+      return `Starting ${event.scanner}`;
+    case "scanner-done":
+      return `${event.scanner}: ${event.status}, ${event.findings} findings`;
+    case "download":
+      return `Downloading ${event.scanner} ${event.version}: ${event.bytes} of ${event.total} bytes`;
+    case "store":
+      return "Warding findings ready";
+  }
+}
+
+/**
+ * The `onProgress` of a Warding. Every event bumps `progress` by 1.
+ * Download messages name the Scanner, its version and the bytes so far and
+ * total; they never carry a URL or a path. A send failure never fails the
+ * call.
+ */
+export function createWardProgressSink(ctx: ToolContext): (event: WardProgressEvent) => void {
+  let progress = 0;
+  return (event) => {
+    progress += 1;
+    const message = describeWard(event);
+    if (ctx.progressToken === undefined) return;
+    void ctx
+      .sendProgress(message, progress)
       .catch((error: unknown) =>
         log("error", `progress send failed: ${error instanceof Error ? error.message : String(error)}`),
       );

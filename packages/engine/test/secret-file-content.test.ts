@@ -108,8 +108,8 @@ describe("secret-file content never leaves the engine", () => {
     const home = tempDir("hades-home-");
     try {
       const fake = createFakeLlm([
-        // Not a string at runtime either: the reply is a function, as before. Only the type is cast.
-        (() => JSON.stringify({ explanation: "the config probably loaded from this change" })) as unknown as string,
+        // Invalid answer: not JSON, so the LLM path fails and the rules fallback runs.
+        "not json",
       ]);
       const result = await askHistory(repo.dir, "config.ts", {}, { llm: fake, hadesHome: home, host: null });
       expect(fake.calls.length).toBeGreaterThan(0);

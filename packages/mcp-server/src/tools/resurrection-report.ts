@@ -1,8 +1,7 @@
-import { readLatestReport } from "@hades/engine";
+import { makeSecretRedactor, readLatestReport } from "@hades/engine";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { shapeReport } from "../budget.js";
-import { secrets } from "../env.js";
 import { UNTRUSTED_LABEL, quote } from "../summary/untrusted.js";
 import { defineTool, type ServerDeps } from "../tool-kit.js";
 import { SUGGESTED_TESTS_NOTE, suggestedTestSchema, testContextSchema } from "./entry-schema.js";
@@ -103,7 +102,7 @@ export function registerResurrectionReport(server: McpServer, deps: ServerDeps):
         }
         return { data, summary: lines.join("\n") };
       }
-      const shaped = shapeReport(latest.report, latest.path, secrets(ctx.deps.env ?? process.env));
+      const shaped = shapeReport(latest.report, latest.path, makeSecretRedactor(ctx.deps.env ?? process.env));
       const data = {
         found: true as const,
         path: latest.path,

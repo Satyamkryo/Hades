@@ -10,6 +10,7 @@ const evidenceRef = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("echo"), sourceId: z.string().min(1).max(200) }).strict(),
   z.object({ kind: z.literal("haunted"), file: relPath }).strict(),
   z.object({ kind: z.literal("escaped"), sha }).strict(),
+  z.object({ kind: z.literal("finding"), id: z.string().regex(/^f[1-9][0-9]{0,3}$/) }).strict(),
 ]);
 
 const echoField = z
@@ -54,7 +55,8 @@ export type StoredEvidenceRef =
   | { kind: "commit"; sha: string }
   | { kind: "echo"; sourceId: string }
   | { kind: "haunted"; file: string }
-  | { kind: "escaped"; sha: string };
+  | { kind: "escaped"; sha: string }
+  | { kind: "finding"; id: string; scanner: "gitleaks" | "opengrep" | "osv"; ruleId: string };
 
 export interface OmenEcho {
   confidence: "said" | "inferred" | "none";
@@ -103,6 +105,14 @@ const storedRef = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("echo"), sourceId: z.string() }).strict(),
   z.object({ kind: z.literal("haunted"), file: z.string() }).strict(),
   z.object({ kind: z.literal("escaped"), sha: z.string().regex(/^[0-9a-f]{40}$/) }).strict(),
+  z
+    .object({
+      kind: z.literal("finding"),
+      id: z.string().regex(/^f[1-9][0-9]{0,3}$/),
+      scanner: z.enum(["gitleaks", "opengrep", "osv"]),
+      ruleId: z.string(),
+    })
+    .strict(),
 ]);
 
 /** What a verdict file holds for one Omen. Used by the verdict reader. */

@@ -1,0 +1,22 @@
+rules:
+  - id: hades.js.dangerously-set-inner-html
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      dangerouslySetInnerHTML inserts the given HTML without escaping, so a non-literal
+      value lets input become markup and script. Keep the value a fixed literal or
+      render text content instead.
+    patterns:
+      - pattern-either:
+          - pattern-regex: 'dangerouslySetInnerHTML=\{\{\s*__html\s*:\s*[a-zA-Z_$]'
+          - pattern-regex: 'dangerouslySetInnerHTML=\{\{\s*__html\s*:\s*`[^`]*\$\{'
+    metadata:
+      cwe:
+        - "CWE-79"
+      owasp:
+        - "A03:2021 Injection"
+      references:
+        - https://cwe.mitre.org/data/definitions/79.html
+        - https://owasp.org/Top10/A03_2021-Injection/
+      author: hades
+      rule-version: 1

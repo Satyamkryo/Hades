@@ -1,4 +1,5 @@
 import {
+  makeSecretRedactor,
   omitSecretHunks,
   type AcceptedOmen,
   type HistoryAnswer,
@@ -6,10 +7,12 @@ import {
   type JudgmentPage,
   type LatestVerdict,
   type ReportOmen,
+  type SecretRedactor,
   type SubmitResult,
   type SuggestedTest,
   type TestContext,
   type UnderworldReport,
+  type WardPage,
 } from "@hades/engine";
 import { redactDeep } from "./redact.js";
 
@@ -92,10 +95,10 @@ function toSummary(commit: ShapedHistoryCommit): ShapedHistoryCommit {
  * warnings are bounded. Every omission is counted in `truncated` and a warning,
  * and the size check includes that metadata.
  */
-export function shapeHistory(rawAnswer: HistoryAnswer, secretList: string[] = []): ShapedHistory {
-  // Redact the full text first: a cap could otherwise leave a fragment of a secret
+export function shapeHistory(rawAnswer: HistoryAnswer, redactor: SecretRedactor = makeSecretRedactor(process.env)): ShapedHistory {
+  // Redact the full text before a cap could otherwise leave a fragment of a secret
   // that the later exact-value redaction no longer matches.
-  const answer = redactDeep(rawAnswer, secretList);
+  const answer = redactDeep(rawAnswer, redactor);
   const commits: ShapedHistoryCommit[] = answer.commits.map((commit) => {
     const filtered = omitSecretHunks(commit.diff);
     const capped = capHead(filtered.text);
@@ -281,10 +284,10 @@ function shortenUnguarded(item: ShapedUnguarded): ShapedUnguarded {
 export function shapeReport(
   rawReport: UnderworldReport,
   reportPath: string | null,
-  secretList: string[] = [],
+  redactor: SecretRedactor = makeSecretRedactor(process.env),
 ): ShapedReport {
   // Redact the full text before any tail cap (see shapeHistory).
-  const report = redactDeep(rawReport, secretList);
+  const report = redactDeep(rawReport, redactor);
   const entries: ShapedReportEntry[] = report.entries.map((entry) => {
     const capped = capTail(entry.testOutputExcerpt ?? "");
     return {
@@ -395,8 +398,8 @@ export function shapeReport(
  * this is not reached in normal use. If a page is still over 60 KB after redaction, history is
  * dropped from its files, last file first, and a warning says so.
  */
-export function shapeJudgmentPage(rawPage: JudgmentPage, secretList: string[] = []): JudgmentPage {
-  const page = redactDeep(rawPage, secretList);
+export function shapeJudgmentPage(rawPage: JudgmentPage, redactor: SecretRedactor = makeSecretRedactor(process.env)): JudgmentPage {
+  const page = redactDeep(rawPage, redactor);
   if (jsonBytes(page) <= RESULT_MAX_BYTES) return page;
   let dropped = 0;
   for (let i = page.files.length - 1; i >= 0 && jsonBytes(page) > RESULT_MAX_BYTES; i--) {
@@ -422,8 +425,8 @@ export type ShapedSubmit = Omit<SubmitResult, "accepted"> & { accepted: ShapedAc
  * the accepted ids, then each `agentPrompt` while the result stays under the limit. The rest get
  * `agentPromptOmitted: true` and a note that `judgment_report` shows them.
  */
-export function shapeSubmitResult(rawResult: SubmitResult, secretList: string[] = []): ShapedSubmit {
-  const result = redactDeep(rawResult, secretList);
+export function shapeSubmitResult(rawResult: SubmitResult, redactor: SecretRedactor = makeSecretRedactor(process.env)): ShapedSubmit {
+  const result = redactDeep(rawResult, redactor);
   const accepted: ShapedAcceptedOmen[] = result.accepted.map(({ agentPrompt: _prompt, ...rest }) => ({
     ...rest,
     agentPromptOmitted: true as const,
@@ -446,7 +449,6 @@ export function shapeSubmitResult(rawResult: SubmitResult, secretList: string[] 
 }
 
 const SEVERITY_RANK = { critical: 0, warning: 1, nitpick: 2 } as const;
-
 export type ShapedVerdictOmen = Omit<ReportOmen, "agentPrompt" | "suggestedFix"> & {
   agentPrompt?: string;
   agentPromptOmitted?: true;
@@ -483,9 +485,9 @@ export interface ShapedVerdict {
  */
 export function shapeVerdict(
   rawFound: Extract<LatestVerdict, { found: true }>,
-  secretList: string[] = [],
+  redactor: SecretRedactor = makeSecretRedactor(process.env),
 ): ShapedVerdict {
-  const found = redactDeep(rawFound, secretList);
+  const found = redactDeep(rawFound, redactor);
   const v = found.verdict;
   const omens: ShapedVerdictOmen[] = found.omens.map((o) => ({ ...o }));
   const shaped: ShapedVerdict = {
@@ -545,4 +547,31 @@ export function shapeVerdict(
     shaped.warnings = [...shaped.warnings, shaped.note];
   }
   return shaped;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Warding tools
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Shape a `ward` page for the 60 KB tool budget. The engine already packs
+ * pages under the same limit, so this is a safety net: if a page is still
+ * over budget after redaction, Finding snippets are dropped from the last
+ * Finding backwards, with a note. Stored briefs and reports keep everything.
+ */
+export function shapeWardPage(rawPage: WardPage, redactor: SecretRedactor = makeSecretRedactor(process.env)): WardPage {
+  const page = redactDeep(rawPage, redactor);
+  if (jsonBytes(page) <= RESULT_MAX_BYTES) return page;
+  let dropped = 0;
+  for (let i = page.findings.length - 1; i >= 0 && jsonBytes(page) > RESULT_MAX_BYTES; i--) {
+    const finding = page.findings[i]!;
+    if (finding.snippet !== undefined) {
+      delete finding.snippet;
+      dropped += 1;
+    }
+  }
+  if (dropped > 0) {
+    page.warnings = [...page.warnings, `${dropped} Finding snippets left out to fit the result size limit`];
+  }
+  return page;
 }

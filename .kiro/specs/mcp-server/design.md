@@ -368,12 +368,12 @@ keeps the real counts. The note lists what was left out, for example "truncated,
 excerpts, long fields shortened, 2 entries omitted; the full report is at <reportPath>". The
 report on disk is saved before shaping and keeps everything.
 
-**Known gap (secrets in test output).** Test output (`testOutputExcerpt`, baseline excerpt) is
-the repo's own output and is not checked for secret values, so a test that prints a secret
-reaches the saved report and the tool result. This is closed by the shared secret-redaction
-helper required by the Warding spec, which also hooks Summoning test output (see
-`.kiro/steering/tech.md`, safety rules). Until then, only values from Hades's own environment
-variables are redacted, by `redactDeep`.
+**Known gap (secrets in test output).** Test output (`testOutputExcerpt`, baseline excerpt),
+Summoning excerpts and scanner output pass through the shared secret-redaction helper
+(Warding spec; see `.kiro/steering/tech.md`, safety rules), which removes known secrets
+exactly and known key formats best-effort. Secrets in an unknown format are not caught: a
+test, a Finding message or a snippet holding one can still reach a saved report or a tool
+result. No doc claims output is secret-free.
 
 #### `tool-kit.ts` (Requirements 4, 14)
 

@@ -1,3 +1,4 @@
+import { abortExternalToolDownloads } from "@hades/engine";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { cleanEnv } from "./env.js";
 import { log } from "./log.js";
@@ -9,14 +10,16 @@ function describe(error: unknown): string {
 
 async function main(): Promise<void> {
   cleanEnv(process.env);
-  const { server, slot, judgmentSlots } = createHadesServer({ env: process.env });
+  const { server, slot, judgmentSlots, wardingSlots } = createHadesServer({ env: process.env });
 
   let shuttingDown = false;
   async function shutdown(reason: string): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     log("info", `shutting down: ${reason}`);
-    await Promise.all([slot.abortAll(reason), judgmentSlots.abortAll(reason)]);
+    await Promise.all([slot.abortAll(reason), judgmentSlots.abortAll(reason), wardingSlots.abortAll(reason)]);
+    // A running download stops and its partial files are removed on exit.
+    await abortExternalToolDownloads();
     process.exit(0);
   }
 

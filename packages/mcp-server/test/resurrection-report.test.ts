@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -79,6 +80,43 @@ function fixtureReport(repoDir: string, baseSha: string): UnderworldReport {
   };
 }
 
+/** Relative path -> type/size/mtime for every entry under `root`; missing root is `<missing>`. */
+function snapshotTree(root: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (dir: string, rel: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const childRel = rel === "" ? entry.name : `${rel}/${entry.name}`;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        out[childRel] = "dir";
+        walk(full, childRel);
+      } else {
+        const st = statSync(full);
+        out[childRel] = `${st.size}:${st.mtimeMs}`;
+      }
+    }
+  };
+  try {
+    walk(root, "");
+  } catch {
+    return { "<missing>": "" };
+  }
+  return out;
+}
+
+/** HEAD, status, index bytes and index mtime. `status` runs with optional locks off. */
+function repoSnapshot(repo: string): { head: string; status: string; index: string; indexMtimeMs: number } {
+  const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" };
+  const git = (args: string[]): string => execFileSync("git", args, { cwd: repo, env, encoding: "utf8" });
+  const indexPath = path.join(repo, ".git", "index");
+  return {
+    head: git(["rev-parse", "HEAD"]).trim(),
+    status: git(["--no-optional-locks", "status", "--porcelain=v2", "-z"]),
+    index: readFileSync(indexPath).toString("base64"),
+    indexMtimeMs: statSync(indexPath).mtimeMs,
+  };
+}
+
 describe("resurrection_report", () => {
   it("says no Summoning has been run when there is no report", async () => {
     const repo = fixtureRepo();
@@ -119,6 +157,8 @@ describe("resurrection_report", () => {
       },
     ];
     const saved = await saveReport(report, { hadesHome: home });
+    const reportsDir = path.dirname(saved);
+    const before = readdirSync(reportsDir).sort();
     const { client, close } = await connect({ hadesHome: home });
     try {
       const result = await client.callTool({
@@ -126,6 +166,8 @@ describe("resurrection_report", () => {
         arguments: { repo: repo.dir },
       });
       expect(result.isError).toBeFalsy();
+      // Reading the report never writes a new one.
+      expect(readdirSync(reportsDir).sort()).toEqual(before);
       const data = result.structuredContent as {
         found: boolean;
         path: string;
@@ -139,6 +181,28 @@ describe("resurrection_report", () => {
       const text = (result.content as Array<{ text: string }>)[0]!.text;
       expect(text).toContain("The Underworld report:");
       expect(text).toContain(saved);
+    } finally {
+      await close();
+    }
+  });
+
+  it("does not change the Repo or the Hades home", async () => {
+    const repo = fixtureRepo();
+    const home = tempDir("hades-home-");
+    const headSha = repo.shas[repo.shas.length - 1]!;
+    await saveReport(fixtureReport(repo.dir, headSha), { hadesHome: home });
+    const { client, close } = await connect({ hadesHome: home });
+    try {
+      const repoBefore = repoSnapshot(repo.dir);
+      const homeBefore = snapshotTree(home);
+      const result = await client.callTool({
+        name: "resurrection_report",
+        arguments: { repo: repo.dir },
+      });
+      expect(result.isError).toBeFalsy();
+      expect((result.structuredContent as { found: boolean }).found).toBe(true);
+      expect(repoSnapshot(repo.dir)).toEqual(repoBefore);
+      expect(snapshotTree(home)).toEqual(homeBefore);
     } finally {
       await close();
     }

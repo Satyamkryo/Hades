@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import { HadesAbortError } from "../errors.js";
+import { killTree } from "../util/kill-tree.js";
 
 export interface RunResult {
   code: number | null;
@@ -18,25 +20,6 @@ export interface RunOptions {
 
 const KILL_GRACE_MS = 5000;
 const activeChildren = new Set<ChildProcess>();
-
-/** Kill the child and all its descendants. */
-function killTree(pid: number): void {
-  try {
-    if (process.platform === "win32") {
-      // /T = include child processes, /F = force.
-      const k = spawn("taskkill", ["/pid", String(pid), "/T", "/F"], {
-        stdio: "ignore",
-        windowsHide: true,
-      });
-      k.on("error", () => {});
-    } else {
-      // Negative pid signals the whole process group (child is its leader via `detached`).
-      process.kill(-pid, "SIGKILL");
-    }
-  } catch {
-    // Already gone.
-  }
-}
 
 function closeChildStreams(child: ChildProcess): void {
   child.stdout?.destroy();
@@ -114,6 +97,7 @@ export function runCommand(cmd: string, cwd: string, opts: RunOptions): Promise<
       if (timer) clearTimeout(timer);
       if (graceTimer) clearTimeout(graceTimer);
       cleanupAbort();
+      flushDecoder();
       const result: RunResult = { code, timedOut, output, durationMs: Date.now() - start };
       if (spawnError !== undefined) result.spawnError = spawnError;
       resolve(result);
@@ -153,11 +137,29 @@ export function runCommand(cmd: string, cwd: string, opts: RunOptions): Promise<
       }, KILL_GRACE_MS);
     };
 
-    const append = (chunk: Buffer): void => {
-      output += chunk.toString("utf8");
+    // One decoder per stream: an incomplete multi-byte character at the end
+    // of a stdout chunk must not be completed with stderr bytes (or vice versa).
+    const stdoutDecoder = new StringDecoder("utf8");
+    const stderrDecoder = new StringDecoder("utf8");
+    const capOutput = (): void => {
       if (output.length > opts.excerptChars) {
         output = opts.excerptChars > 0 ? output.slice(-opts.excerptChars) : "";
       }
+    };
+    // Decode with StringDecoder so a multi-byte character split across
+    // chunks is not garbled.
+    const appendStdout = (chunk: Buffer): void => {
+      output += stdoutDecoder.write(chunk);
+      capOutput();
+    };
+    const appendStderr = (chunk: Buffer): void => {
+      output += stderrDecoder.write(chunk);
+      capOutput();
+    };
+    const flushDecoder = (): void => {
+      output += stdoutDecoder.end();
+      output += stderrDecoder.end();
+      capOutput();
     };
 
     try {
@@ -182,8 +184,8 @@ export function runCommand(cmd: string, cwd: string, opts: RunOptions): Promise<
     }
     opts.signal?.addEventListener("abort", onAbort, { once: true });
 
-    child.stdout?.on("data", append);
-    child.stderr?.on("data", append);
+    child.stdout?.on("data", appendStdout);
+    child.stderr?.on("data", appendStderr);
     child.on("error", (e) => {
       if (opts.signal?.aborted) {
         failAbort();

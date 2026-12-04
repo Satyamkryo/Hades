@@ -1,27 +1,13 @@
-import { redact, redactSecrets } from "../report/redact.js";
 import type { BriefFile } from "./layout.js";
 import type { StoredBriefV1 } from "./brief-store.js";
-
-const SECRET_VARIABLES = ["GITHUB_TOKEN", "HADES_GITHUB_ENTERPRISE_TOKEN", "HADES_LLM_API_KEY"] as const;
-
-/**
- * A string redactor for everything in a brief that is not a diff line: the Host tokens and the
- * LLM key of `env` exactly, then known key formats best-effort (`redactSecrets`). It cannot
- * catch secrets in an unknown format.
- */
-export function makeRedactor(env: NodeJS.ProcessEnv): (text: string) => string {
-  const apiKey = env["HADES_LLM_API_KEY"]?.trim();
-  const exact = SECRET_VARIABLES.map((name) => env[name]?.trim()).filter(
-    (v): v is string => v !== undefined && v !== "",
-  );
-  return (text) => redactSecrets(exact.reduce((out, secret) => redact(out, secret), text), apiKey);
-}
 
 /**
  * Redact every text a Stored brief holds besides the diff lines (those, and the hunk function
  * contexts, are redacted line by line when the diff is read): Source texts, echo texts, commit
  * subjects, excerpts, Escaped soul subjects, history warnings, pull request title and body, and
  * every warning. Pure: the input is not changed.
+ *
+ * The redactor is the Shared helper's string form (`makeSecretRedactor(env).text`).
  */
 export function redactBrief(brief: StoredBriefV1, r: (text: string) => string): StoredBriefV1 {
   const files: BriefFile[] = brief.files.map((file) => {

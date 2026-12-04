@@ -1,0 +1,19 @@
+rules:
+  - id: hades.js.tls-env-disable
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Setting NODE_TLS_REJECT_UNAUTHORIZED to 0 disables certificate checks for every
+      connection in the process. Remove the assignment instead.
+    patterns:
+      - pattern-regex: 'NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*["'']?0["'']?'
+    metadata:
+      cwe:
+        - "CWE-295"
+      owasp:
+        - "A07:2021 Identification and Authentication Failures"
+      references:
+        - https://cwe.mitre.org/data/definitions/295.html
+        - https://owasp.org/Top10/A07_2021-Identification_and_Authentication_Failures/
+      author: hades
+      rule-version: 1
