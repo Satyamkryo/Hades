@@ -52,9 +52,9 @@ function Install-Hades {
   Push-Location $dir
   try {
     Step 'Installing dependencies'
-    if (Test-Path 'package-lock.json') { Run npm @('ci') } else { Run npm @('install') }
+    if (Test-Path 'package-lock.json') { Run npm.cmd @('ci') } else { Run npm.cmd @('install') }
     Step 'Building'
-    Run npm @('run', 'build')
+    Run npm.cmd @('run', 'build')
   } finally {
     Pop-Location
   }

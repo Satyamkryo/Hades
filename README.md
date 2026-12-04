@@ -48,6 +48,12 @@ This checks for git and Node.js 20.3+, clones Hades into `~\Hades` (set
 your global Kiro config `~\.kiro\settings\mcp.json` (the old file is kept as
 `mcp.json.bak`). Restart Kiro afterwards. Run it again to update.
 
+Use Node.js 22 LTS. If the install stops while building `better-sqlite3`
+("Could not find any Visual Studio installation"), your Node version has no
+ready-made build of it: switch to Node 22 LTS, or install the Visual Studio Build
+Tools with the "Desktop development with C++" workload, then run the command again
+with `HADES_DIR` set to a new folder.
+
 On macOS or Linux, or to set things up by hand, follow
 [Build](#build) and [Register in Kiro](#register-in-kiro) below; both ways give
 the same result.
