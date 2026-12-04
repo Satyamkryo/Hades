@@ -67,8 +67,11 @@ export async function readCerberus(
     const byId = new Map((verdict?.omens ?? []).map((o) => [o.id, o]));
     const preview = [...calls]
       .reverse()
-      .find((c) => c.tool === "cerberus_preview" && c.inputs["judgmentId"] === judgmentId);
-    const placements = preview?.cerberus?.placements ?? [];
+      .find((c) => c.tool === "cerberus_preview" && c.inputs["judgmentId"] === judgmentId && c.startedAt <= postedCall.startedAt);
+    // Prefer placements stored on the post's own end event when present
+    // (tap.ts records the preview placements there); fall back to the
+    // preview that ran at or before the post.
+    const placements = postedCall.cerberus.placements ?? preview?.cerberus?.placements ?? [];
     const landed: LandedOmen[] = [];
     for (const placement of placements) {
       const omen = byId.get(placement.omenId);

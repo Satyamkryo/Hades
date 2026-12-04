@@ -287,18 +287,45 @@ export class ActivityLog {
     if (this.droppedWaiting > 0) {
       const count = this.droppedWaiting;
       this.droppedWaiting = 0;
-      // The warning itself goes through the queue; it cannot recurse because
-      // it is pushed directly.
-      this.queue.push(
-        JSON.stringify({
-          v: 1,
-          seq: 0,
-          at: new Date().toISOString(),
-          session: this.sessionId,
-          kind: "warning",
-          text: `dropped ${count} waiting activity events because the write queue was full`,
-        }),
-      );
+      // The overflow warning is a real event: assign the next positive seq
+      // (the schema requires seq > 0) and publish it to the memory ring and
+      // listeners, not just the file. It is queued directly, never via emit,
+      // so this cannot recurse.
+      this.seq += 1;
+      const warning = {
+        v: 1 as const,
+        seq: this.seq,
+        at: new Date().toISOString(),
+        session: this.sessionId,
+        kind: "warning" as const,
+        text: `dropped ${count} waiting activity events because the write queue was full`,
+      };
+      const parsed = activityEventSchema.safeParse(redactDeep(warning, this.redactor));
+      if (parsed.success) {
+        const event = parsed.data as ActivityEvent;
+        this.ring.push(event);
+        if (this.ring.length > MAX_EVENTS) this.ring.splice(0, this.ring.length - MAX_EVENTS);
+        this.track(event);
+        for (const listener of this.listeners) {
+          try {
+            listener(event);
+          } catch {
+            // A listener failure never reaches the tool.
+          }
+        }
+        this.queue.push(JSON.stringify(event));
+      } else {
+        this.queue.push(
+          JSON.stringify({
+            v: 1,
+            seq: this.seq,
+            at: new Date().toISOString(),
+            session: this.sessionId,
+            kind: "warning",
+            text: `dropped ${count} waiting activity events because the write queue was full`,
+          }),
+        );
+      }
     }
     void this.drain();
   }
@@ -308,7 +335,10 @@ export class ActivityLog {
     this.writing = true;
     try {
       while (this.queue.length > 0) {
-        const line = this.queue[0]!;
+        // Take the next line out of the waiting queue while it is written,
+        // so an overflow during appendFile only drops waiting lines. On
+        // failure the line is re-queued at the front for a later retry.
+        const line = this.queue.shift()!;
         const bytes = Buffer.byteLength(line, "utf8") + 1;
         if (this.fileBytes > 0 && this.fileBytes + bytes > ROTATE_BYTES) {
           this.fileIndex += 1;
@@ -317,15 +347,16 @@ export class ActivityLog {
           void this.prune();
         }
         try {
-          await mkdir(this.dir, { recursive: true });
-          await appendFile(this.currentFile, `${line}\n`, "utf8");
+          // Owner-only where the OS supports it; the mode is ignored on Windows.
+          await mkdir(this.dir, { recursive: true, mode: 0o700 });
+          await appendFile(this.currentFile, `${line}\n`, { encoding: "utf8", mode: 0o600 });
           this.fileBytes += bytes;
-          this.queue.shift();
         } catch (error) {
           this.logOnce(`dashboard activity log write failed: ${this.redactor.text(error instanceof Error ? error.message : String(error))}`);
-          // Leave the line queued and retry on the next event; the tool is
+          // Put the line back and retry on the next event; the tool is
           // unaffected. To avoid an unbounded retry loop in one drain, stop
           // here and try again on the next emit or flush.
+          this.queue.unshift(line);
           break;
         }
       }
@@ -359,9 +390,12 @@ export class ActivityLog {
     log("error", message);
   }
 
-  /** Wait for the queued lines to reach the file. */
-  async flush(): Promise<void> {
-    for (let i = 0; i < 100 && (this.queue.length > 0 || this.writing); i++) {
+  /** Wait for the queued lines to reach the file. Resolves true when drained, false on deadline. */
+  async flush(timeoutMs = 5000): Promise<boolean> {
+    const deadline = Date.now() + Math.max(0, timeoutMs);
+    for (;;) {
+      if (this.queue.length === 0 && !this.writing) return true;
+      if (Date.now() >= deadline) return this.queue.length === 0 && !this.writing;
       if (!this.writing) await this.drain();
       else await new Promise((resolve) => setTimeout(resolve, 10));
     }

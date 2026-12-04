@@ -132,9 +132,11 @@ export function defineTool<I extends z.ZodType, O extends z.ZodType>(
       recorder.start(args as Record<string, unknown>);
       // The first tool call of the Session opens the App window (in `auto`).
       // When no browser is found, the note becomes the last line of the summary.
+      // `hades_dashboard` opens the window itself, so it skips the first-call
+      // launch; otherwise one first call would launch twice.
       let firstCallNote: string | undefined;
       try {
-        firstCallNote = deps.dashboard?.onFirstCall();
+        firstCallNote = def.name === "hades_dashboard" ? undefined : await deps.dashboard?.onFirstCall();
       } catch {
         firstCallNote = undefined;
       }

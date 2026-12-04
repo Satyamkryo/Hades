@@ -4,17 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101113">
-<title>Hades — Phantom</title>
+<title>Hades · Phantom</title>
 <link rel="icon" href="/assets/icons/hades.ico">
+<link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="fonts/fonts.css">
+<script src="app.js" defer blocking="render"></script>
+<script src="data.js" defer blocking="render"></script>
+<link rel="preload" href="fonts/bricolage-grotesque-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 [hidden]{display:none!important}
-@view-transition{navigation:auto}nav.side{view-transition-name:side}::view-transition-old(root){animation:hades-out .14s ease-in both}::view-transition-new(root){animation:hades-in .22s ease-out both}@keyframes hades-out{to{opacity:0}}@keyframes hades-in{from{opacity:0;transform:translateY(6px)}}main{animation:hades-in .22s ease-out both}@media (prefers-reduced-motion:reduce){main{animation:none}::view-transition-old(root),::view-transition-new(root){animation:none}}
+/* Shared dashboard chrome: keep the sidebar still and crossfade only the main area. */
+@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}
+nav.side{view-transition-name:side}
+[data-repo-label]{display:flex;align-items:center;height:23px;box-sizing:border-box}
+::view-transition-old(root){animation:none;mix-blend-mode:normal}
+::view-transition-new(root){animation:hades-in .18s cubic-bezier(.16,1,.3,1) both;mix-blend-mode:normal}
+::view-transition-old(side){animation:none;opacity:0;mix-blend-mode:normal}
+::view-transition-new(side){animation:none;opacity:1;mix-blend-mode:normal}
+::view-transition-group(side){animation:none}
+@keyframes hades-in{from{opacity:0}}
 html,*{scrollbar-width:thin;scrollbar-color:#2B2D33 #0B0C0E}html{color-scheme:dark}
 body{margin:0;background:#101113}
 ::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:#0B0C0E}::-webkit-scrollbar-thumb{background:#2B2D33;border-radius:6px}::-webkit-scrollbar-thumb:hover{background:#3A3C43}::-webkit-scrollbar-corner{background:#0B0C0E}
 @media (max-width:820px){.side{position:static!important;height:auto!important;max-width:none!important;width:100%!important}}
 a{color:#38BDF8;text-decoration:none}a:hover{color:#7DD3FC}
+html{scrollbar-gutter:stable}
+@keyframes hades-fadein{from{opacity:0}to{opacity:1}}
+.hades-fadein{animation:hades-fadein .18s ease-out both}
+.hades-skel{position:relative;min-height:140px}
+.hades-skel::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.06) 50%,transparent 70%);background-size:200% 100%;animation:hades-shimmer 1.6s linear infinite;pointer-events:none;border-radius:inherit}
+@keyframes hades-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.hades-fadein,.hades-skel::after{animation:none}}
 .iconbtn{width:36px;height:36px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(16,17,19,.75);border:1px solid rgba(255,255,255,.12);color:#EDEDEF;backdrop-filter:blur(6px)}.iconbtn:hover{background:#2B2D33}.shot-btn{background:transparent;border:0;backdrop-filter:none;color:#3F3F46}.shot-btn:hover{background:transparent;color:#18181B}.iconbtn:focus-visible{outline:2px solid #38BDF8;outline-offset:2px}.lightbox{display:none;position:fixed;inset:0;z-index:50;align-items:center;justify-content:center;padding:56px 40px}.lightbox:target{display:flex}.lb-bg{position:absolute;inset:0;background:rgba(5,5,7,.85);backdrop-filter:blur(4px)}.lb-x{position:absolute;top:16px;right:16px;width:40px;height:40px}.lb-img{position:relative;width:min(1100px,100%);aspect-ratio:16/10;border-radius:8px;box-shadow:0 30px 80px rgba(0,0,0,.6)}</style>
 
 
@@ -39,13 +64,13 @@ a{color:#38BDF8;text-decoration:none}a:hover{color:#7DD3FC}
 <div data-section="sidebar-repos" style="display:flex;flex-direction:column;gap:4px">
 <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#9C9EA6;padding:0 10px 6px">Haunted repos</div>
 <a href="home.html" style="display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:12px;color:#9C9EA6"><span style="flex:none;width:32px;height:32px;border-radius:9px;background:transparent;display:inline-flex;align-items:center;justify-content:center"><img src="/assets/icons/dashboard/repos.png" alt="" width="28" height="28" style="display:block;flex:none;width:28px;height:28px"></span><span>All repos</span></a>
-<template data-t="sidebar-repo"><a data-link="sb-link" href="live.html" style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;background:#232429;color:#EDEDEF"><span style="width:8px;height:8px;border-radius:50%;background:#34D399"></span><span data-h="sb-name" style="font-family:'JetBrains Mono',monospace;font-size:13px;flex:1">…</span><span data-h="sb-state" style="font-size:12px;color:#9C9EA6">…</span></a></template>
+<template data-t="sidebar-repo"><a data-link="sb-link" href="live.html" style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;background:#232429;color:#EDEDEF"><span style="width:8px;height:8px;border-radius:50%;background:#34D399"></span><span data-h="sb-name" style="font-family:'JetBrains Mono',monospace;font-size:13px;flex:1"></span><span data-h="sb-state" style="font-size:12px;color:#9C9EA6"></span></a></template>
 </div>
 <style>.flies{position:absolute;inset:0;pointer-events:none;z-index:0}.hero-art>*:not(.flies),.home-hero>*:not(.flies){position:relative;z-index:1}.flies i{position:absolute;border-radius:50%;animation-name:fly-drift,fly-blink;animation-timing-function:ease-in-out;animation-iteration-count:infinite;animation-direction:alternate}.flies-warm i{background:#FDBA74;box-shadow:0 0 8px 2px rgba(251,146,60,.55)}.flies-cool i{background:#C7D2FE;box-shadow:0 0 8px 2px rgba(165,180,252,.5)}@keyframes fly-drift{0%{transform:translate(0,0)}50%{transform:translate(14px,-10px)}100%{transform:translate(-8px,-22px)}}@keyframes fly-blink{0%,100%{opacity:.15}50%{opacity:.9}}@media (prefers-reduced-motion:reduce){.flies i{animation:none;opacity:.5}}</style>
 <style>@keyframes hiro-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}.hiro{animation:hiro-float 4s ease-in-out infinite;-webkit-user-drag:none;user-select:none;pointer-events:none}@media (prefers-reduced-motion:reduce){.hiro{animation:none}}.pet-cb{position:absolute;width:1px;height:1px;opacity:0;margin:0}.pet-cb:checked~.hiro{display:none!important}.pet-btn .t-show{display:none}.pet-cb:checked~.pet-btn .t-show{display:inline}.pet-cb:checked~.pet-btn .t-hide{display:none}.pet-btn:hover{color:#EDEDEF;border-color:#4A4D55}.pet-cb:focus-visible~.pet-btn{outline:2px solid #38BDF8;outline-offset:2px}</style>
 <div style="margin-top:auto;position:relative;display:flex;flex-direction:column;align-items:center;gap:10px">
 <input type="checkbox" id="pet-toggle" class="pet-cb" aria-label="Hide Hiro">
-<img class="hiro" draggable="false" src="/assets/hiro/hiro.png" alt="Hiro, the Hades mascot, sipping hot chocolate on a mushroom" style="width:180px;height:auto;display:block;filter:drop-shadow(0 10px 14px rgba(0,0,0,.45))">
+<img class="hiro" draggable="false" src="/assets/hiro/hiro.png" alt="Hiro, the Hades mascot, sipping hot chocolate on a mushroom" style="width:clamp(120px,20vh,180px);height:auto;display:block;filter:drop-shadow(0 10px 14px rgba(0,0,0,.45))">
 <label for="pet-toggle" class="pet-btn" style="width:100%;min-height:40px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:999px;background:#1B1C20;border:1px solid #2B2D33;color:#9C9EA6;font:600 13px Inter,sans-serif;cursor:pointer;user-select:none"><span class="t-hide">Hide Hiro</span><span class="t-show">Show Hiro</span></label>
 </div>
 </nav>
@@ -85,7 +110,6 @@ test('sign up', async ({ page }) =&gt; {
 <section hidden data-state="lost" style="min-width:0;border-radius:22px;background:#1B1C20;border:1px solid #F43F5E55;overflow:hidden;display:flex;flex-direction:column;"><div style="padding:24px;display:flex;flex-direction:column;gap:10px"><span style="flex:none;width:52px;height:52px;border-radius:50%;background:transparent;display:inline-flex;align-items:center;justify-content:center"><img src="/assets/icons/dashboard/unplugged.png" alt="" width="44" height="44" style="display:block;flex:none;width:44px;height:44px"></span><h3 style="margin:4px 0 0;font-size:17px">We lost the séance.</h3><p style="margin:0;color:#9C9EA6;line-height:1.55">The dashboard can’t reach Hades. Kiro may have closed its session. Use the <span style="font-family:'JetBrains Mono',monospace;color:#EDEDEF">hades_dashboard</span> tool in Kiro to reopen this window.</p><a data-action="retry" href="home.html" style="display:flex;justify-content:center;align-items:center;min-height:44px;border-radius:999px;background:#D9DADF;color:#101113;font-weight:600">Try again</a></div></section>
 </main>
 </div>
-<script src="app.js" defer></script>
-<script src="data.js" defer></script>
+
 </body>
 </html>

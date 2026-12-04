@@ -118,6 +118,170 @@
     if (el) el.hidden = false;
   }
 
+  // Response cache: the last JSON body per page and repo, rendered at once on
+  // load and then refreshed from the server. Bodies hold only data the Screens
+  // already show (counts, titles, repo names); never the session token, which
+  // travels only in the cookie, and no paths beyond what is displayed.
+  function cacheKeyFor(page, repo) {
+    var r = repo;
+    if (r === undefined) {
+      try { r = new URLSearchParams(window.location.search).get("repo") || ""; } catch (e) { r = ""; }
+    }
+    return "hades.cache.v1." + page + "." + (r || "none");
+  }
+
+  function cacheKey(repo) {
+    return cacheKeyFor(state.page, repo);
+  }
+
+  function readCache(repo) {
+    try {
+      var raw = window.sessionStorage.getItem(cacheKey(repo));
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeCacheFor(page, data, repo) {
+    try {
+      var text = JSON.stringify(data);
+      if (text.length > 200000) return;
+      window.sessionStorage.setItem(cacheKeyFor(page, repo), text);
+    } catch (e) {
+      // Quota or private mode: caching is best-effort only.
+    }
+  }
+
+  function writeCache(data, repo) {
+    writeCacheFor(state.page, data, repo);
+  }
+
+  // Warm the destination tab's data on hover/focus. The HTML prefetch in
+  // app.js makes the document cheap; this makes the first data paint cheap
+  // too, so a first visit does not flash the loading card.
+  var prefetchedPages = {};
+  function prefetchPage(href) {
+    if (!href || prefetchedPages[href]) return;
+    var match = /^([a-z]+)\.html(?:\?repo=([0-9a-f]{16}))?$/.exec(href);
+    if (!match) return;
+    var page = match[1];
+    var repo = match[2] || "";
+    if (page === state.page && (!repo || repo === state.repoId)) return;
+    if (page === "judgment" || page === "underworld" || page === "archive") {
+      var id = repo || state.repoId;
+      if (!id) {
+        var sidebar = readSidebarCache();
+        id = sidebar && sidebar.repoId ? sidebar.repoId : "";
+      }
+      if (!id) return;
+      prefetchedPages[href] = 1;
+      get("/api/repos/" + id + "/" + page).then(function (body) {
+        writeCacheFor(page, body, id);
+      }, function () { /* best effort */ });
+      return;
+    }
+    prefetchedPages[href] = 1;
+    if (page === "home") {
+      Promise.all([get("/api/live"), get("/api/repos")]).then(function (parts) {
+        writeCacheFor("home", { live: parts[0], home: parts[1] }, "");
+      }, function () { /* best effort */ });
+    } else if (page === "live") {
+      get("/api/live").then(function (live) {
+        writeCacheFor("live", live, "");
+      }, function () { /* best effort */ });
+    } else if (page === "cerberus") {
+      Promise.all([get("/api/live"), get("/api/cerberus")]).then(function (parts) {
+        writeCacheFor("cerberus", { live: parts[0], cerberus: parts[1] }, "");
+      }, function () { /* best effort */ });
+    }
+  }
+
+  function prefetchFromEvent(event) {
+    var target = event.target;
+    var link = target && target.closest ? target.closest("nav.side a[href]") : null;
+    if (link) prefetchPage(link.getAttribute("href"));
+  }
+  document.addEventListener("mouseover", prefetchFromEvent);
+  document.addEventListener("focusin", prefetchFromEvent);
+
+  // Sidebar cache: the repo list and selected repo are shared by every screen,
+  // so a new page can paint the same sidebar before its first frame instead of
+  // filling it in after the navigation and shifting the nav icons.
+  function readSidebarCache() {
+    try {
+      var raw = window.sessionStorage.getItem("hades.cache.v1.sidebar");
+      var parsed = raw ? JSON.parse(raw) : null;
+      return parsed && Array.isArray(parsed.repos) ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeSidebarCache() {
+    try {
+      var previous = readSidebarCache();
+      var repoId = state.repoId || (previous && previous.repoId) || null;
+      window.sessionStorage.setItem("hades.cache.v1.sidebar", JSON.stringify({ repos: state.repos, repoId: repoId }));
+    } catch (e) {
+      // Quota or private mode: caching is best-effort only.
+    }
+  }
+
+  function restoreSidebar() {
+    var cached = readSidebarCache();
+    if (!cached) return false;
+    state.repos = cached.repos;
+    if (state.page !== "home" && state.page !== "phantom") {
+      var wanted = null;
+      try { wanted = new URLSearchParams(window.location.search).get("repo"); } catch (e) { wanted = null; }
+      if (wanted) state.repoId = wanted;
+      else if (cached.repoId && state.repos.some(function (r) { return r.id === cached.repoId; })) state.repoId = cached.repoId;
+    }
+    paintSidebar();
+    return true;
+  }
+
+  // Skeleton first, then the data in place. No per-section fade: the page
+  // transition already crossfades the main area, and fading every refresh
+  // makes tab switches and live updates flash.
+  function skelOn(section) {
+    if (!section) return;
+    show(section);
+    section.classList.add("hades-skel");
+  }
+
+  function skelReady(section) {
+    if (!section) return;
+    section.classList.remove("hades-skel");
+    section.classList.remove("hades-fadein");
+  }
+
+  function showData(section) {
+    if (!section) return;
+    show(section);
+    skelReady(section);
+  }
+
+  // The napping card fades out instead of vanishing when a tool starts.
+  function fadeOutNapping() {
+    var nap = document.querySelector('[data-state="napping"]');
+    if (!nap || nap.hidden || nap.classList.contains("nap-fading")) return;
+    nap.classList.add("nap-fading");
+    setTimeout(function () { hide(nap); nap.classList.remove("nap-fading"); }, 210);
+  }
+
+  // Real data only: the newest finished call from /api/live, hidden when idle
+  // with no history yet. Refreshed on every render plus a 30 s ticker.
+  function paintNapLast(live) {
+    var el = document.querySelector('[data-h="nap-last"]');
+    if (!el) return;
+    var last = live && live.calls && live.calls[0];
+    if (!last) { hide(el); return; }
+    el.textContent = "Last: " + (last.tool || "tool") + " · " + ageOf(last.endedAt || last.startedAt);
+    show(el);
+  }
+
   // Clone a <template data-t> per item; show the first few, then a control
   // for the rest.
   function list(container, name, items, fillFn, moreControl) {
@@ -154,14 +318,23 @@
     }
   }
 
-  // Long text: 3 clamped lines with a Read more toggle.
+  // Long text: 3 clamped lines with a Read more toggle. Exactly one toggle
+  // per element: any toggle from a previous render is removed first, so
+  // re-renders (SSE updates, repo switches) never stack a second button.
+  // Short text that needs no clamping leaves no button behind.
   function clamp(el) {
     if (!el) return;
+    if (el._clampToggle && el._clampToggle.parentNode) el._clampToggle.parentNode.removeChild(el._clampToggle);
+    el._clampToggle = undefined;
     el.style.display = "-webkit-box";
     el.style.setProperty("-webkit-line-clamp", "3");
     el.style.setProperty("-webkit-box-orient", "vertical");
     el.style.overflow = "hidden";
+    el._clampToken = (el._clampToken || 0) + 1;
+    var token = el._clampToken;
     requestAnimationFrame(function () {
+      if (el._clampToken !== token) return;
+      if (!el.parentNode || el._clampToggle) return;
       if (el.scrollHeight > el.clientHeight + 4) {
         var button = document.createElement("button");
         button.type = "button";
@@ -172,6 +345,7 @@
           el.style.setProperty("-webkit-line-clamp", open ? "3" : "none");
           button.textContent = open ? "Read more" : "Show less";
         };
+        el._clampToggle = button;
         if (el.parentNode) el.parentNode.appendChild(button);
       }
     });
@@ -397,6 +571,7 @@
         }
       });
     }
+    writeSidebarCache();
   }
 
   function renderLive(live) {
@@ -408,7 +583,7 @@
     var current = live.running || (live.calls.length > 0 ? live.calls[0] : null);
     if (live.running) {
       show(awake);
-      hide(napping);
+      fadeOutNapping();
       fill(document, {
         "live-tool": live.running.tool,
         "live-repo": (live.running.repo && live.running.repo.name) || "…",
@@ -418,20 +593,23 @@
     } else {
       hide(awake);
       show(napping);
+      paintNapLast(live);
     }
     if (current) {
-      show(running);
-      show(peeks);
+      showData(running);
+      showData(peeks);
       var isRunning = !!live.running;
       var done = current.steps.filter(function (st) { return st.state === "done"; }).length;
       var total = isRunning ? current.steps.length + 1 : Math.max(1, current.steps.length);
       if (!isRunning) done = total;
       setIcon(document.querySelector('[data-icon="run-icon"]'), toolIcon(current.tool));
+      var simple = current.steps.length === 0;
       fill(document, {
+        "ring-label": simple ? (isRunning ? "working" : current.outcome === "ok" ? "done" : current.outcome || "done") : "steps",
         "run-title": toolTitle(current.tool) + (isRunning ? " in progress" : current.outcome === "ok" ? " finished" : current.outcome === "cancelled" ? " cancelled" : " failed"),
         "run-sub": describeRun(current),
         "run-progress": isRunning ? "step " + (done + 1) : current.outcome || "done",
-        "ring-count": done + "/" + total,
+        "ring-count": simple ? (isRunning ? "…" : current.outcome === "ok" ? "✓" : "✕") : done + "/" + total,
       });
       paintRing(document.querySelector("[data-ring]"), done, total);
       var stepsBox = document.querySelector('[data-list="steps"]');
@@ -439,13 +617,15 @@
         var template = stepsBox.querySelector('template[data-t="step"]');
         $all(stepsBox, ":scope > :not(template)").forEach(function (child) { stepsBox.removeChild(child); });
         if (template) {
-          var steps = current.steps.length > 0 ? current.steps : [{ step: isRunning ? "working" : "done", state: isRunning ? "current" : "done", fields: {} }];
+          var steps = current.steps.length > 0 ? current.steps : [{ step: "summary", state: isRunning ? "current" : "done", fields: {} }];
           steps.forEach(function (st) {
             var node = template.content.cloneNode(true);
             var stepDone = st.state === "done" || !isRunning;
             setIcon(node.querySelector('[data-icon="step-icon"]'), stepDone ? (current.outcome === "error" && st === steps[steps.length - 1] ? "error" : "success") : "loading");
             fill(node, {
-              "step-name": stepLabel(current.tool, st.step, st.fields),
+              "step-name": st.step === "summary"
+                ? (isRunning ? toolTitle(current.tool) + " running" : toolTitle(current.tool) + (countsText(current.counts) !== "…" ? " · " + countsText(current.counts) : " finished"))
+                : stepLabel(current.tool, st.step, st.fields),
               "step-time": st.durationMs !== undefined ? durOf(st.durationMs) : stepDone ? "" : "…",
             });
             stepsBox.appendChild(node);
@@ -609,7 +789,7 @@
     }
     showOnly([]);
     show(sectionOf("judge-filters"));
-    show(sectionOf("judge-body"));
+    showData(sectionOf("judge-body"));
     var prNumber = data.target.pr !== undefined ? data.target.pr : data.pr;
     var target = data.target.kind === "pr" && prNumber !== undefined ? "pull request #" + prNumber
       : data.target.kind + (data.target.sha ? " " + data.target.sha : "");
@@ -627,8 +807,9 @@
       "tally-warning": String(data.counts.warning),
       "tally-nitpick": String(data.counts.nitpick),
     });
-    if (data.summary) clamp(document.querySelector('[data-h="judge-summary"]'));
-    else hide(document.querySelector('[data-h="judge-summary"]'));
+    var summaryEl = document.querySelector('[data-h="judge-summary"]');
+    if (summaryEl) summaryEl.hidden = !data.summary;
+    if (data.summary) clamp(summaryEl);
     paintCells(document.querySelector('[data-section="summary"] [data-cells]'), [[data.counts.critical, "#F43F5E"], [data.counts.warning, "#FB923C"], [data.counts.nitpick, "#38BDF8"]]);
     var stale = document.querySelector('[data-state="stale"]');
     if (stale) stale.hidden = data.headMatches;
@@ -641,7 +822,7 @@
     function paint() {
       if (!box) return;
       var template = box.querySelector('template[data-t="omen"]');
-      $all(box, ":scope > :not(template)").forEach(function (child) { box.removeChild(child); });
+      $all(box, ":scope > :not(template)").forEach(function (child) { if (child !== moreControl) box.removeChild(child); });
       if (!template) return;
       var items = visible().slice().sort(function (a, b) { return severityOrder[a.severity] - severityOrder[b.severity]; });
       var first = items.slice(0, SHOW_FIRST);
@@ -664,13 +845,15 @@
         toggleFlag(node, "finding", !!omen.finding);
         toggleFlag(node, "prompt", true);
         clamp(node.querySelector('[data-h="omen-body"]'));
-        box.appendChild(node);
+        if (moreControl && moreControl.parentNode === box) box.insertBefore(node, moreControl);
+        else box.appendChild(node);
       });
       if (moreControl) {
         if (rest.length > 0) {
           moreControl.hidden = false;
           fill(moreControl, { "more-omens": "Show " + rest.length + " more" });
-          moreControl.onclick = function () {
+          moreControl.onclick = function (event) {
+            if (event) event.preventDefault();
             rest.forEach(function (omen) {
               var node = template.content.cloneNode(true);
               var lines = omen.lines[0] === omen.lines[1] ? "L" + omen.lines[0] : "L" + omen.lines[0] + "–" + omen.lines[1];
@@ -689,7 +872,8 @@
               toggleFlag(node, "finding", !!omen.finding);
               toggleFlag(node, "prompt", true);
               clamp(node.querySelector('[data-h="omen-body"]'));
-              box.appendChild(node);
+              if (moreControl && moreControl.parentNode === box) box.insertBefore(node, moreControl);
+              else box.appendChild(node);
             });
             moreControl.hidden = true;
           };
@@ -711,6 +895,7 @@
       if (data.haunted.length === 0) {
         if (hauntedSection) hide(hauntedSection);
       } else {
+        if (hauntedSection) show(hauntedSection);
         var hauntedTemplate = hauntedBox.querySelector('template[data-t="haunted"]');
         $all(hauntedBox, ":scope > :not(template)").forEach(function (child) { hauntedBox.removeChild(child); });
         if (hauntedTemplate) {
@@ -760,7 +945,7 @@
       hide(sectionOf("uw-body"));
       fill(document, { "uw-meta": "", "uw-sub": "No Summoning for this repo yet." });
     } else {
-      show(sectionOf("uw-body"));
+      showData(sectionOf("uw-body"));
       fill(document, {
         "uw-meta": "Summoning " + timeOf(summoning.at) + " · " + ageOf(summoning.at),
         "uw-sub": "We dug up " + summoning.summoned + " old bug" + (summoning.summoned === 1 ? "" : "s") + ". " + summoning.escaped + " walked right past your tests.",
@@ -797,13 +982,13 @@
       }
     }
     var warding = data.warding;
-    show(sectionOf("warding"));
+    showData(sectionOf("warding"));
     var wardBody = sectionOf("ward-body");
     if (!warding.found) {
       states.push("empty-warding");
       hide(sectionOf("warding"));
     } else {
-      show(wardBody);
+      showData(wardBody);
       var scope = warding.scope === "repo" ? "Whole repo" : "Changed files of Judgment " + (warding.judgmentSha || "");
       var total = Object.keys(warding.counts).reduce(function (n, k) { return n + warding.counts[k]; }, 0);
       fill(document, {
@@ -828,12 +1013,25 @@
       list(document.querySelector('[data-list="scanners"]'), "scanner", warding.scanners, function (node, sc) {
         fill(node, { "scanner-name": sc.scanner, "scanner-status": sc.status + (sc.durationMs !== undefined ? " · " + durOf(sc.durationMs) : "") });
       });
-      list(document.querySelector('[data-list="findings"]'), "finding", warding.findings, function (node, f) {
-        var where = f.path ? f.path + (f.line !== undefined ? ":" + f.line : "") : f.package ? f.package + " " + (f.version || "") + (f.fixedIn ? " → fixed in " + f.fixedIn : "") : "";
+      // One card per distinct finding (same scanner and text), listing every place it occurs.
+      var groups = [];
+      var byKey = {};
+      warding.findings.forEach(function (f) {
+        var key = f.scanner + "\u0000" + f.title;
+        var where = f.path ? f.path + (f.line !== undefined ? ":" + f.line : "") : f.package ? f.package + " " + (f.version || "") + (f.fixedIn ? " → " + f.fixedIn : "") : "";
+        if (!byKey[key]) {
+          byKey[key] = { title: f.title, scanner: f.scanner, severity: f.severity, ids: [], places: [] };
+          groups.push(byKey[key]);
+        }
+        byKey[key].ids.push(f.id);
+        if (where) byKey[key].places.push(where);
+      });
+      list(document.querySelector('[data-list="findings"]'), "finding", groups, function (node, g) {
+        var places = g.places.slice(0, 6).join(", ") + (g.places.length > 6 ? " and " + (g.places.length - 6) + " more" : "");
         fill(node, {
-          "finding-title": f.title,
-          "finding-id": f.id,
-          "finding-meta": [f.scanner, f.severity, where].filter(function (x) { return x; }).join(" · "),
+          "finding-title": g.title,
+          "finding-id": g.ids.length > 1 ? "×" + g.ids.length : g.ids[0],
+          "finding-meta": [g.scanner, g.severity, places].filter(function (x) { return x; }).join(" · "),
         });
       }, document.querySelector('[data-action="more-findings"]'));
     }
@@ -849,8 +1047,8 @@
       return;
     }
     showOnly([]);
-    show(sectionOf("archive-body"));
-    show(sectionOf("archive-read"));
+    showData(sectionOf("archive-body"));
+    showData(sectionOf("archive-read"));
     var facts = Object.keys(data.entries).reduce(function (n, k) { return n + data.entries[k]; }, 0);
     var values = {
       "archive-meta": data.path,
@@ -890,8 +1088,8 @@
     var reviewSection = sectionOf("cerb-body");
     showOnly([]);
     if (data.posted) {
-      show(reviewSection);
-      show(sectionOf("cerb-pills"));
+      showData(reviewSection);
+      showData(sectionOf("cerb-pills"));
       var posted = data.posted;
       fill(document, {
         "cerb-meta": "pull request #" + posted.pr,
@@ -958,7 +1156,7 @@
   }
 
   function boot() {
-    showOnly(["loading"]);
+    restoreSidebar();
     var retry = document.querySelector('[data-action="retry"]');
     if (retry) {
       retry.addEventListener("click", function (event) {
@@ -968,6 +1166,7 @@
     }
     if (state.page === "phantom") {
       state.reload = function () { return loadShared(); };
+      showOnly(["empty-phantom"]);
       loadShared().then(function () {
         showOnly(["empty-phantom"]);
       }, fail);
@@ -975,62 +1174,131 @@
       return;
     }
     if (state.page === "home") {
+      var homeLive = null;
+      var cachedHome = readCache("");
+      var paintedHome = false;
+      if (cachedHome && cachedHome.live && cachedHome.home) {
+        try {
+          showOnly([]);
+          renderStatus(Object.assign({}, cachedHome.live, { running: null }));
+          renderHome(cachedHome.home);
+          paintedHome = true;
+        } catch (e) { /* fresh load follows */ }
+      }
+      if (!paintedHome) showOnly(["loading"]);
       state.reload = function () {
         return get("/api/live").then(function (live) {
+          homeLive = live;
           state.repoId = null;
           renderStatus(live);
-          return loadShared().then(function (home) { renderHome(home); });
+          return loadShared().then(function (home) {
+            showOnly([]);
+            renderHome(home);
+            writeCache({ live: homeLive, home: home }, "");
+          });
         });
       };
       get("/api/live").then(function (live) {
+        homeLive = live;
+        state.repoId = null;
         renderStatus(live);
         return loadShared();
       }).then(function (home) {
         showOnly([]);
         renderHome(home);
+        if (homeLive) writeCache({ live: homeLive, home: home }, "");
       }, fail);
       watchStream();
       return;
     }
     if (state.page === "live") {
-      state.reload = function () {
-        return get("/api/live").then(function (live) { renderLive(live); });
-      };
+      var liveSeq = 0;
+      var livePainted = 0;
       var lastLive = null;
+      var cachedLive = readCache("");
+      var paintedLive = false;
+      if (cachedLive) {
+        try {
+          var cn = ++liveSeq;
+          livePainted = cn;
+          var cachedNapping = Object.assign({}, cachedLive, { running: null });
+          lastLive = cachedNapping;
+          showOnly([]);
+          renderLive(cachedNapping);
+          state.repoId = pickRepo(cachedNapping);
+          paintSidebar();
+          paintedLive = true;
+        } catch (e) { /* fresh load follows */ }
+      }
+      if (!paintedLive) {
+        showOnly(["loading"]);
+        skelOn(sectionOf("running"));
+        skelOn(sectionOf("peeks"));
+      }
       state.reload = function () {
+        var n = ++liveSeq;
         return get("/api/live").then(function (live) {
+          if (n < livePainted) return;
+          livePainted = n;
           lastLive = live;
+          writeCache(live, "");
+          showOnly([]);
           renderLive(live);
           state.repoId = pickRepo(live);
           paintSidebar();
         });
       };
-      get("/api/live").then(function (live) {
-        lastLive = live;
-        showOnly([]);
-        renderLive(live);
-        return loadShared().then(function () {
-          state.repoId = pickRepo(live);
-          paintSidebar();
-        });
-      }, fail);
+      (function () {
+        var n = ++liveSeq;
+        get("/api/live").then(function (live) {
+          if (n < livePainted) return null;
+          livePainted = n;
+          lastLive = live;
+          writeCache(live, "");
+          showOnly([]);
+          renderLive(live);
+          return loadShared().then(function () {
+            state.repoId = pickRepo(live);
+            paintSidebar();
+          });
+        }, fail);
+      })();
       setInterval(function () {
         if (lastLive && lastLive.running) {
           fill(document, { "live-elapsed": durOf(Date.now() - Date.parse(lastLive.running.startedAt)) + " elapsed" });
         }
       }, 1000);
+      setInterval(function () {
+        var nap = document.querySelector('[data-state="napping"]');
+        if (nap && !nap.hidden && lastLive && !lastLive.running) paintNapLast(lastLive);
+      }, 30000);
       watchStream();
       return;
     }
     if (state.page === "cerberus") {
+      var cachedCerberus = readCache("");
+      var paintedCerberus = false;
+      if (cachedCerberus && cachedCerberus.cerberus) {
+        try {
+          renderCerberus(cachedCerberus.cerberus);
+          paintedCerberus = true;
+        } catch (e) { /* fresh load follows */ }
+      }
+      if (!paintedCerberus) {
+        showOnly(["loading"]);
+        skelOn(sectionOf("cerb-pills"));
+        skelOn(sectionOf("cerb-body"));
+      }
       state.reload = function () {
         return Promise.all([get("/api/live"), get("/api/cerberus")]).then(function (parts) {
+          writeCache({ live: parts[0], cerberus: parts[1] }, "");
           state.repoId = pickRepo(parts[0]);
           paintSidebar();
           return loadShared().then(function () { renderCerberus(parts[1]); });
         });
       };
       Promise.all([get("/api/live"), get("/api/cerberus"), loadShared()]).then(function (parts) {
+        writeCache({ live: parts[0], cerberus: parts[1] }, "");
         state.repoId = pickRepo(parts[0]);
         paintSidebar();
         renderCerberus(parts[1]);
@@ -1038,7 +1306,24 @@
       watchStream();
       return;
     }
-    // judgment, underworld, archive: the repo from ?repo=, the session, or newest.
+    // judgment, underworld, archive: render the cached repo page before the
+    // first paint, then refresh it from the server.
+    var cachedRepo = state.repoId ? readCache(state.repoId) : null;
+    var paintedRepo = false;
+    if (cachedRepo) {
+      try {
+        if (state.page === "judgment") renderJudgment(cachedRepo);
+        else if (state.page === "underworld") renderUnderworld(cachedRepo);
+        else if (state.page === "archive") renderArchive(cachedRepo);
+        paintedRepo = true;
+      } catch (e) { /* fresh load follows */ }
+    }
+    if (!paintedRepo) {
+      showOnly(["loading"]);
+      if (state.page === "judgment") skelOn(sectionOf("judge-body"));
+      else if (state.page === "underworld") { skelOn(sectionOf("uw-body")); skelOn(sectionOf("warding")); }
+      else if (state.page === "archive") { skelOn(sectionOf("archive-body")); skelOn(sectionOf("archive-read")); }
+    }
     state.reload = reloadRepoPage;
     reloadRepoPage().then(function () { /* painted */ }, fail);
     watchStream();
@@ -1050,12 +1335,25 @@
         state.repoId = pickRepo(live);
         paintSidebar();
         if (!state.repoId) {
+          fill(document, { "error-title": "No repos yet", "error-text": "Ask Kiro to run a Hades tool on a repo." });
           showOnly(["error"]);
           return null;
         }
-        if (state.page === "judgment") return get("/api/repos/" + state.repoId + "/judgment").then(renderJudgment);
-        if (state.page === "underworld") return get("/api/repos/" + state.repoId + "/underworld").then(renderUnderworld);
-        if (state.page === "archive") return get("/api/repos/" + state.repoId + "/archive").then(renderArchive);
+        if (state.page === "judgment") {
+          var cachedJ = readCache(state.repoId);
+          if (cachedJ) { try { renderJudgment(cachedJ); } catch (e) { /* fresh load follows */ } }
+          return get("/api/repos/" + state.repoId + "/judgment").then(function (body) { writeCache(body, state.repoId); renderJudgment(body); });
+        }
+        if (state.page === "underworld") {
+          var cachedU = readCache(state.repoId);
+          if (cachedU) { try { renderUnderworld(cachedU); } catch (e) { /* fresh load follows */ } }
+          return get("/api/repos/" + state.repoId + "/underworld").then(function (body) { writeCache(body, state.repoId); renderUnderworld(body); });
+        }
+        if (state.page === "archive") {
+          var cachedA = readCache(state.repoId);
+          if (cachedA) { try { renderArchive(cachedA); } catch (e) { /* fresh load follows */ } }
+          return get("/api/repos/" + state.repoId + "/archive").then(function (body) { writeCache(body, state.repoId); renderArchive(body); });
+        }
         return null;
       });
     });
@@ -1069,6 +1367,11 @@
       state.streamOk = false;
       return;
     }
+    source.addEventListener("open", function () {
+      state.streamOk = true;
+      hide(document.querySelector('[data-state="lost"]'));
+      if (state.reload) state.reload().catch(function () { /* keep the old data */ });
+    });
     source.addEventListener("activity", function (event) {
       var parsed;
       try {

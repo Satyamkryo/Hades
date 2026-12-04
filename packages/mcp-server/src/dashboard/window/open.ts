@@ -11,14 +11,33 @@ import type { DashboardMode } from "../server/http.js";
  * the window never stops Hades: it is detached and unref'd.
  */
 
-export type Launcher = (browser: string, args: string[]) => void;
+export type Launcher = (browser: string, args: string[]) => Promise<boolean> | boolean;
 
-export function defaultLauncher(browser: string, args: string[]): void {
-  const child = spawn(browser, args, { detached: true, stdio: "ignore", shell: false });
-  child.on("error", (error: Error) => {
-    log("error", `dashboard browser failed to start: ${error.message}`);
+export function defaultLauncher(browser: string, args: string[]): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(browser, args, { detached: true, stdio: "ignore", shell: false });
+    } catch (error) {
+      log("error", `dashboard browser failed to start: ${error instanceof Error ? error.message : String(error)}`);
+      resolve(false);
+      return;
+    }
+    child.on("error", (error: Error) => {
+      if (settled) return;
+      settled = true;
+      log("error", `dashboard browser failed to start: ${error.message}`);
+      resolve(false);
+    });
+    // Resolved on spawn, never on exit: the window outlives the tool call.
+    child.on("spawn", () => {
+      if (settled) return;
+      settled = true;
+      resolve(true);
+    });
+    child.unref();
   });
-  child.unref();
 }
 
 function windowArgs(url: string, profileDir: string): string[] {
@@ -36,9 +55,9 @@ export interface DashboardControls {
    * Open the window once for the Session (only in `auto`). Returns the note
    * line for the tool summary when no browser was found, else `undefined`.
    */
-  onFirstCall(): string | undefined;
+  onFirstCall(): Promise<string | undefined>;
   /** Open the window now (used by `hades_dashboard` in `auto` and `manual`). */
-  open(): { started: boolean; note: string };
+  open(): Promise<{ started: boolean; note: string }>;
 }
 
 export interface AppWindowOptions {
@@ -78,22 +97,28 @@ export class AppWindow implements DashboardControls {
     this.findBrowserFn = opts.findBrowser ?? (() => findBrowser(env));
   }
 
-  onFirstCall(): string | undefined {
+  async onFirstCall(): Promise<string | undefined> {
     if (this.mode !== "auto" || this.opened) return undefined;
     this.opened = true;
-    const result = this.open();
+    const result = await this.open();
     return result.note === "" ? undefined : result.note;
   }
 
-  open(): { started: boolean; note: string } {
+  async open(): Promise<{ started: boolean; note: string }> {
     if (this.url === undefined) return { started: false, note: "" };
+    // An explicit open also consumes the auto first-call state, so a first
+    // call that is itself `hades_dashboard` launches only once.
+    this.opened = true;
     const browser = this.findBrowserFn();
     if (browser === undefined) return { started: false, note: noBrowserNote(this.url) };
     try {
-      this.launcher(browser, windowArgs(this.url, this.profileDir));
+      const started = await this.launcher(browser, windowArgs(this.url, this.profileDir));
+      if (!started) {
+        return { started: false, note: `Hades dashboard: ${this.url} (the browser window could not be started)` };
+      }
     } catch (error) {
       log("error", `dashboard browser failed to start: ${error instanceof Error ? error.message : String(error)}`);
-      return { started: false, note: "" };
+      return { started: false, note: `Hades dashboard: ${this.url} (the browser window could not be started)` };
     }
     return { started: true, note: "" };
   }

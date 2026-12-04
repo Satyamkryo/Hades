@@ -291,6 +291,11 @@ opens the window once on the first tool call; `manual` serves it without
 opening; `off` starts no server and opens no window. Any other value behaves as
 `manual`. `hades_dashboard` reopens the window and returns the dashboard URL.
 
+Known limits: the session cookie is scoped to `127.0.0.1`, not to the port
+(browsers do not isolate cookies by port), so any other local service on
+`127.0.0.1` opened in the same browser profile could receive it. The dedicated
+app-window profile limits this.
+
 The Activity log (`~/.hades/activity/<session>.jsonl`) records one JSON object
 per line: which tool started and ended with its allowlisted inputs (repo-relative
 paths, short SHAs, pull request numbers, page and scanner names, counts of list

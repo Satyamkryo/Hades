@@ -207,7 +207,7 @@ export class Recorder implements CallRecorder {
       } | undefined;
       cerberusOut = undefined;
       if (this.tool === "cerberus_preview" || this.tool === "cerberus_post") {
-        cerberusOut = buildCerberusEnd(this.tool, this.activity, data, cerberus, this.env);
+        cerberusOut = buildCerberusEnd(this.tool, this.callId, this.activity, data, cerberus, this.env);
       }
       const warnings = readWarnings(data);
       for (const text of warnings) {
@@ -230,6 +230,7 @@ export class Recorder implements CallRecorder {
 
 function buildCerberusEnd(
   tool: string,
+  callId: string,
   activity: ActivityLog,
   data: unknown,
   cerberus: {
@@ -254,11 +255,15 @@ function buildCerberusEnd(
       )[];
     }
   | undefined {
-  // The judgment id comes from the call inputs stored in the call state.
-  // Read the judgment id back from the matching call state's inputs.
+  // The judgment id comes from the ending call's own inputs, not the
+  // newest call of that tool (calls can overlap). Fall back to the newest
+  // only when the ending call is already gone from the ring.
+  const current = activity.findCall(callId);
+  const currentJid = typeof current?.inputs["judgmentId"] === "string" ? (current.inputs["judgmentId"] as string) : undefined;
   const states = activity.callsSnapshot.filter((c) => c.tool === tool);
   const latest = states[states.length - 1];
-  const jid = typeof latest?.inputs["judgmentId"] === "string" ? (latest.inputs["judgmentId"] as string) : undefined;
+  const latestJid = typeof latest?.inputs["judgmentId"] === "string" ? (latest.inputs["judgmentId"] as string) : undefined;
+  const jid = currentJid ?? latestJid;
   if (tool === "cerberus_preview") {
     if (jid === undefined || cerberus?.pr === undefined) return undefined;
     return {

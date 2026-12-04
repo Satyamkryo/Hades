@@ -11,6 +11,8 @@ function Install-Hades {
   $ErrorActionPreference = 'Stop'
   $repoUrl = 'https://github.com/Satyamkryo/Hades.git'
   $dir = if ($env:HADES_DIR) { $env:HADES_DIR } else { Join-Path $HOME 'Hades' }
+  # Resolve to an absolute path before it is used to build $entry below.
+  $dir = [System.IO.Path]::GetFullPath($dir)
 
   function Step($text) { Write-Host "==> $text" -ForegroundColor Cyan }
   function Fail($text) { Write-Host "Hades install stopped: $text" -ForegroundColor Red; throw $text }
@@ -33,6 +35,10 @@ function Install-Hades {
   # 2. Get the code
   if (Test-Path (Join-Path $dir '.git')) {
     Step "Updating Hades in $dir"
+    $origin = (& git -C $dir remote get-url origin 2>$null)
+    if ($LASTEXITCODE -ne 0 -or ("$origin".Trim() -notmatch 'github\.com[:/]Satyamkryo/Hades(\.git)?/?$')) {
+      Fail "$dir already has a .git that is not the Hades clone (origin: $origin). Set HADES_DIR to another folder and run this again."
+    }
     Run git @('-C', $dir, 'pull', '--ff-only')
   } elseif (Test-Path $dir) {
     Fail "$dir already exists and is not a Hades clone. Set HADES_DIR to another folder and run this again."
@@ -62,12 +68,18 @@ function Install-Hades {
   $registered = $false
   try {
     if (-not (Test-Path $cfgDir)) { New-Item -ItemType Directory -Path $cfgDir -Force | Out-Null }
-    $raw = if (Test-Path $cfg) { Get-Content -Raw -Path $cfg } else { '' }
+    $raw = if (Test-Path $cfg) { Get-Content -Raw -Encoding UTF8 -Path $cfg } else { '' }
     if ([string]::IsNullOrWhiteSpace($raw)) {
       $json = [pscustomobject]@{}
     } else {
+      # Parse first: a bad file must not clobber a good backup, and a failed
+      # write below must leave the original untouched (atomic replace via .tmp).
+      try {
+        $json = $raw | ConvertFrom-Json
+      } catch {
+        throw "existing $cfg is not valid JSON ($($_.Exception.Message)). Fix or remove it and run this again."
+      }
       Copy-Item -Path $cfg -Destination "$cfg.bak" -Force
-      $json = $raw | ConvertFrom-Json
     }
     if ($null -eq $json.mcpServers) {
       $json | Add-Member -NotePropertyName mcpServers -NotePropertyValue ([pscustomobject]@{})
@@ -80,7 +92,9 @@ function Install-Hades {
       $json.mcpServers | Add-Member -NotePropertyName hades -NotePropertyValue ([pscustomobject]@{ command = 'node'; args = @($entry) })
     }
     $text = $json | ConvertTo-Json -Depth 20
-    [System.IO.File]::WriteAllText($cfg, $text, (New-Object System.Text.UTF8Encoding $false))
+    $tmp = "$cfg.tmp"
+    [System.IO.File]::WriteAllText($tmp, $text, (New-Object System.Text.UTF8Encoding $false))
+    Move-Item -Path $tmp -Destination $cfg -Force
     $registered = $true
   } catch {
     Write-Host "Could not update $cfg automatically ($($_.Exception.Message))." -ForegroundColor Yellow

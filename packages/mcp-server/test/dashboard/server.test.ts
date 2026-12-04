@@ -111,4 +111,40 @@ describe("dashboard server", () => {
     expect(typed.port).toBeGreaterThan(0);
     await activity.flush();
   });
+
+  it("serves window/taskbar icons and the manifest with the right content types", async () => {
+    const hadesHome = mkdtempSync(`${tmpdir()}/hades-home-`);
+    homes.push(hadesHome);
+    const activity = await ActivityLog.create({ hadesHome, env: {} });
+    const { dashboard, release } = await startDashboard({ activity, hadesHome, env: {}, mode: "auto" });
+    closers.push(async () => {
+      release();
+      await dashboard.close();
+    });
+    const base = `http://127.0.0.1:${dashboard.port}`;
+    const first = await getText(`${base}/?t=${dashboard.token}`);
+    expect(first.status).toBe(302);
+    const cookie = (first.headers["set-cookie"] ?? "").split(";")[0]!;
+    for (const [file, contentType] of [
+      ["icon-32.png", "image/png"],
+      ["icon-192.png", "image/png"],
+      ["icon-512.png", "image/png"],
+      ["favicon.ico", "image/x-icon"],
+      ["manifest.webmanifest", "application/manifest+json"],
+    ] as const) {
+      const res = await getText(`${base}/${file}`, { Cookie: cookie });
+      expect(res.status).toBe(200);
+      expect(res.headers["content-type"]).toBe(contentType);
+      expect(res.body.length).toBeGreaterThan(0);
+    }
+    const manifest = JSON.parse((await getText(`${base}/manifest.webmanifest`, { Cookie: cookie })).body) as {
+      name: string; short_name: string; icons: { purpose: string }[];
+    };
+    expect(manifest).toMatchObject({ name: "Hades", short_name: "Hades" });
+    expect(manifest.icons.map((i) => i.purpose)).toEqual(["any", "any"]);
+    // Without the session cookie the guard refuses them, like every page.
+    const denied = await getText(`${base}/icon-32.png`);
+    expect(denied.status).toBe(403);
+    await activity.flush();
+  });
 });

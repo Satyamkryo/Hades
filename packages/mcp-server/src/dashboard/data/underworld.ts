@@ -2,6 +2,7 @@ import {
   findBriefById,
   findNewestVerdict,
   findNewestWarding,
+  HadesConfigError,
   readLatestReport,
   type WardReport,
 } from "@hades/engine";
@@ -101,11 +102,23 @@ export async function readUnderworld(
 ): Promise<UnderworldData> {
   void _id;
   void env;
-  const [latest, warding] = await Promise.all([
-    readLatestReport(root, { hadesHome, migrate: false }),
-    findNewestWarding(hadesHome, root),
-  ]);
-  const summoning: UnderworldData["summoning"] = !latest.found
+  // Either side may be missing (HadesConfigError: deleted or moved repo).
+  // One side failing must not drop the other; other errors still throw.
+  let latest: Awaited<ReturnType<typeof readLatestReport>> | undefined;
+  try {
+    latest = await readLatestReport(root, { hadesHome, migrate: false });
+  } catch (error) {
+    if (error instanceof HadesConfigError) latest = undefined;
+    else throw error;
+  }
+  let warding: Awaited<ReturnType<typeof findNewestWarding>>;
+  try {
+    warding = await findNewestWarding(hadesHome, root);
+  } catch (error) {
+    if (error instanceof HadesConfigError) warding = { warnings: [] };
+    else throw error;
+  }
+  const summoning: UnderworldData["summoning"] = latest === undefined || !latest.found
     ? { found: false }
     : {
         found: true,

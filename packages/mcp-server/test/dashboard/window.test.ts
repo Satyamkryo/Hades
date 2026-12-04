@@ -27,6 +27,7 @@ describe("dashboard app window", () => {
       env: {},
       launcher: (browser, args) => {
         calls.push({ browser, args });
+        return true;
       },
       findBrowser: () => "C:\\fake\\edge.exe",
     });

@@ -8,7 +8,7 @@ const outputSchema = z.object({
   message: z.string(),
 });
 
-function dashboardMessage(deps: ServerDeps): { data: z.infer<typeof outputSchema>; summary: string } {
+async function dashboardMessage(deps: ServerDeps): Promise<{ data: z.infer<typeof outputSchema>; summary: string }> {
   const dashboard = deps.dashboard;
   if (dashboard === undefined || !dashboard.available || dashboard.url === undefined) {
     const reason = dashboard?.unavailableReason ?? "the dashboard is off";
@@ -18,7 +18,7 @@ function dashboardMessage(deps: ServerDeps): { data: z.infer<typeof outputSchema
     const data = { started: false, message };
     return { data, summary: message };
   }
-  const { started, note } = dashboard.open();
+  const { started, note } = await dashboard.open();
   const message =
     note !== ""
       ? `${note}. Open that URL in a browser to watch Hades.`

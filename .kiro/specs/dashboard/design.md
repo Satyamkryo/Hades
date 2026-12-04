@@ -324,7 +324,7 @@ Warding, one card: the newer (by stored time) of `findNewestWarding(hadesHome, r
 Warding section; sent fields: scope (whole repo or "Changed files of Judgment <sha>"), time,
 counts by severity, per Scanner `{ scanner, status, durationMs? }`, findings
 `{ id, scanner, severity, title, path?, line?, package?, version?, fixedIn? }`. Snippets are never
-sent.
+sent. An expired Judgment brief is intentionally not shown: its Warding section is skipped.
 
 **`archive.ts`.** `lstat(<root>/.kiro/steering/hades-archive.md)`: must be a regular file, at most
 64 KB; read it as UTF-8; it must contain `ARCHIVE_STEERING_MARKER`. Sent: path, size, text, entry

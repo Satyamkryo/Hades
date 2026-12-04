@@ -286,6 +286,10 @@ function cerberusFromPreview(d: Record<string, unknown>): CerberusSummary {
   }
   const skipped = countList(d["skipped"]);
   if (skipped !== undefined) out.skipped = skipped;
+  // comments (up to 100) plus bodyOmens (up to 100) can exceed the Activity
+  // event schema limit, which would drop the whole tool-end. Cap the
+  // combined list at the schema limit.
+  if (out.placements !== undefined && out.placements.length > 100) out.placements.length = 100;
   return out;
 }
 

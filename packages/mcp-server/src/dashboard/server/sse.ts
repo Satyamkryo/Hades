@@ -12,6 +12,9 @@ import type { ActivityLog } from "../activity/log.js";
 
 const MAX_CLIENTS = 8;
 
+/** Drop a client whose buffered response passes this many bytes. */
+const MAX_BUFFER_BYTES = 1024 * 1024;
+
 interface Client {
   res: ServerResponse;
   heartbeat: NodeJS.Timeout;
@@ -19,6 +22,21 @@ interface Client {
 
 function frame(event: ActivityEvent): string {
   return `id: ${event.seq}\nevent: activity\ndata: ${JSON.stringify(event)}\n\n`;
+}
+
+/**
+ * Write one chunk, reporting false when the client is falling behind: the
+ * buffer already passes the limit, the write returns false, or it throws.
+ * The caller drops such a client.
+ */
+function pushText(res: ServerResponse, text: string): boolean {
+  try {
+    const buffered = (res as unknown as { writableLength?: unknown }).writableLength;
+    if (typeof buffered === "number" && buffered > MAX_BUFFER_BYTES) return false;
+    return res.write(text);
+  } catch {
+    return false;
+  }
 }
 
 export class SseHub {
@@ -37,32 +55,40 @@ export class SseHub {
       "Cache-Control": "no-store",
       Connection: "keep-alive",
     });
+    // Push the headers before the replay so a slow client sees them first.
+    res.flushHeaders?.();
     // Replay first so a reconnecting Screen sees what it missed, in order.
     if (lastEventId !== undefined && lastEventId !== "") {
       const after = Number.parseInt(lastEventId, 10);
       if (Number.isFinite(after)) {
         for (const event of this.activity.eventsAfter(after)) {
-          res.write(frame(event));
+          if (!pushText(res, frame(event))) {
+            try {
+              res.end();
+            } catch {
+              // Already gone.
+            }
+            return;
+          }
         }
       }
     }
+    let client: Client | undefined;
     const heartbeat = setInterval(() => {
-      try {
-        res.write(": keep-alive\n\n");
-      } catch {
-        this.drop(client);
-      }
+      if (client === undefined) return;
+      if (!pushText(client.res, ": keep-alive\n\n")) this.drop(client);
     }, 15_000);
     // An open handle keeps the process alive only while the server runs; it
     // is cleared when the client leaves or the server closes.
     heartbeat.unref?.();
-    const client: Client = { res, heartbeat };
+    client = { res, heartbeat };
     this.clients.add(client);
     if (this.clients.size > MAX_CLIENTS) {
       const oldest = this.clients.values().next();
       if (!oldest.done && oldest.value !== client) this.drop(oldest.value);
     }
-    res.on("close", () => this.drop(client));
+    const current = client;
+    res.on("close", () => this.drop(current));
     if (!this.heartbeatsStarted) this.heartbeatsStarted = true;
   }
 
@@ -81,11 +107,7 @@ export class SseHub {
   broadcast(event: ActivityEvent): void {
     const text = frame(event);
     for (const client of [...this.clients]) {
-      try {
-        client.res.write(text);
-      } catch {
-        this.drop(client);
-      }
+      if (!pushText(client.res, text)) this.drop(client);
     }
   }
 

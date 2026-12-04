@@ -1,5 +1,6 @@
 import {
   findBriefById,
+  HadesConfigError,
   readLatestVerdict,
   type StoredBriefV1,
 } from "@hades/engine";
@@ -94,7 +95,14 @@ export async function readJudgment(
   env: NodeJS.ProcessEnv,
 ): Promise<JudgmentData> {
   void env;
-  const latest = await readLatestVerdict(root, { hadesHome });
+  let latest: Awaited<ReturnType<typeof readLatestVerdict>>;
+  try {
+    latest = await readLatestVerdict(root, { hadesHome });
+  } catch (error) {
+    // A deleted or moved repo has no verdict to show; other failures are real.
+    if (error instanceof HadesConfigError) return { found: false };
+    throw error;
+  }
   if (!latest.found) return { found: false };
   const { verdict } = latest;
   let brief: StoredBriefV1 | undefined;

@@ -39,10 +39,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The newest small JSON file among a repo folder's saved-result dirs, by mtime. */
-async function newestSavedFile(hadesHome: string, id: string): Promise<{ path: string; mtimeMs: number } | undefined> {
+/** Every small JSON file among a repo folder's saved-result dirs, newest first. */
+async function savedFilesByMtime(hadesHome: string, id: string): Promise<{ path: string; mtimeMs: number }[]> {
   const dirs = ["verdicts", "reports", "wardings", "judgments"];
-  let best: { path: string; mtimeMs: number } | undefined;
+  const out: { path: string; mtimeMs: number }[] = [];
   for (const dir of dirs) {
     let names: string[];
     try {
@@ -56,13 +56,20 @@ async function newestSavedFile(hadesHome: string, id: string): Promise<{ path: s
       try {
         const st = await stat(file);
         if (!st.isFile() || st.size > MAX_SCAN_FILE) continue;
-        if (best === undefined || st.mtimeMs > best.mtimeMs) best = { path: file, mtimeMs: st.mtimeMs };
+        out.push({ path: file, mtimeMs: st.mtimeMs });
       } catch {
         // A file that went away is ignored.
       }
     }
   }
-  return best;
+  out.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return out;
+}
+
+/** The newest small JSON file among a repo folder's saved-result dirs, by mtime. */
+async function newestSavedFile(hadesHome: string, id: string): Promise<{ path: string; mtimeMs: number } | undefined> {
+  const all = await savedFilesByMtime(hadesHome, id);
+  return all[0];
 }
 
 /** The root of one repo folder, learned only from its saved results. */
@@ -81,30 +88,34 @@ export async function resolveRepoRoot(hadesHome: string, id: string): Promise<st
 
 /** Learn one repo folder's root from the `repo` field of its newest saved result. */
 async function rootOf(hadesHome: string, id: string): Promise<SavedHit | undefined> {
-  const best = await newestSavedFile(hadesHome, id);
-  if (best === undefined) return undefined;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(await readFile(best.path, "utf8"));
-  } catch {
-    return undefined;
+  // If the newest file is invalid or has no repo field, try older
+  // candidates by mtime; every candidate keeps the canonical-root hash check.
+  const candidates = await savedFilesByMtime(hadesHome, id);
+  for (const best of candidates) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await readFile(best.path, "utf8"));
+    } catch {
+      continue;
+    }
+    if (!isRecord(parsed) || typeof parsed["repo"] !== "string") continue;
+    const root = parsed["repo"] as string;
+    // Only a root whose id equals the folder name is trusted.
+    try {
+      if (repoIdOf(canonicalRoot(root)) !== id) continue;
+    } catch {
+      continue;
+    }
+    let exists = false;
+    try {
+      exists = (await stat(root)).isDirectory();
+    } catch {
+      continue;
+    }
+    if (!exists) continue;
+    return { repo: root, root, lastSeen: best.mtimeMs };
   }
-  if (!isRecord(parsed) || typeof parsed["repo"] !== "string") return undefined;
-  const root = parsed["repo"] as string;
-  // Only a root whose id equals the folder name is trusted.
-  try {
-    if (repoIdOf(canonicalRoot(root)) !== id) return undefined;
-  } catch {
-    return undefined;
-  }
-  let exists = false;
-  try {
-    exists = (await stat(root)).isDirectory();
-  } catch {
-    return undefined;
-  }
-  if (!exists) return undefined;
-  return { repo: root, root, lastSeen: best.mtimeMs };
+  return undefined;
 }
 
 function newestMtime(hadesHome: string, id: string): Promise<number | undefined> {

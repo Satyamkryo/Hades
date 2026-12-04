@@ -162,6 +162,7 @@ describe("dashboard screens", () => {
         for (const [page, markers] of pages) {
           const res = await httpGet(`${base}/${page}`, headers);
           expect(res.status).toBe(200);
+          expect(res.body).toContain('nav.side{view-transition-name:side}');
           for (const marker of markers) expect(res.body).toContain(marker);
         }
       } finally {

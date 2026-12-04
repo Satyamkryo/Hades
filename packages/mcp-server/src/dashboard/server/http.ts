@@ -36,6 +36,18 @@ const UI_PAGES = new Set([
   "home.html",
 ]);
 
+// Window/taskbar icons and the app manifest, served from the page root.
+const ROOT_FILES = new Set([
+  "icon-16.png",
+  "icon-32.png",
+  "icon-48.png",
+  "icon-192.png",
+  "icon-256.png",
+  "icon-512.png",
+  "favicon.ico",
+  "manifest.webmanifest",
+]);
+
 export type DashboardMode = "auto" | "manual" | "off";
 
 export interface DashboardStartOptions {
@@ -160,6 +172,18 @@ export class DashboardServer {
     }
     try {
       if (pathOnly === "/events") {
+        // Only GET streams. A HEAD request gets the SSE headers and ends;
+        // it must not register a client or start a heartbeat.
+        if (method !== "GET") {
+          for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
+          res.writeHead(200, {
+            "Content-Type": "text/event-stream",
+            "Cache-Control": "no-store",
+            Connection: "keep-alive",
+          });
+          res.end();
+          return;
+        }
         for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
         this.hub.add(res, req.headers["last-event-id"] as string | undefined);
         return;
@@ -178,6 +202,11 @@ export class DashboardServer {
       }
       if (pathOnly === "/api/cerberus") {
         this.json(res, method, await readCerberus(this.hadesHome, this.activity, this.env));
+        return;
+      }
+      // Window/taskbar icons and the app manifest live with the pages.
+      if (ROOT_FILES.has(pathOnly.startsWith("/") ? pathOnly.slice(1) : pathOnly)) {
+        await this.file(res, method, this.uiRoot, pathOnly.slice(1));
         return;
       }
       const repoMatch = /^\/api\/repos\/([A-Za-z0-9._-]+)\/(judgment|underworld|archive)$/.exec(pathOnly);
