@@ -19,9 +19,7 @@ The design principle is the same as every Hades feature: the Host AI is the brai
 reads what Hades already saved and what it is doing; it decides nothing and writes nothing but its
 own Activity log.
 
-Points that depend on an open question in `requirements.md` are marked **(Q n)**. Where a choice
-is needed to describe the shape, option (a) of that question is drawn and the alternative is
-noted; nothing is built until the questions are answered.
+The choices made in review are listed under "Decisions" in `requirements.md`.
 
 ## Architecture
 
@@ -45,7 +43,7 @@ packages/mcp-server/src/
     server/
       http.ts                 DashboardServer: listen, guard, routes, headers
       guard.ts                Host + token + method checks
-      static.ts               ui/ and assets/ files, type allowlist, containment
+      static.ts               dist ui/ and dist assets/ files, type allowlist, containment
       sse.ts                  SSE hub: clients, Last-Event-ID replay, keep-alive
     data/
       repos.ts                Repo folders -> roots (read-only), 5 s cache
@@ -59,7 +57,9 @@ packages/mcp-server/src/
       browser.ts              find Edge / Chrome per platform
       open.ts                 start the App window (injected launcher)
     ui/                       the finished pages (unchanged look) + data.js
-  scripts/copy-skills.mjs     also copies src/dashboard/ui to dist/dashboard/ui
+  scripts/copy-dashboard.mjs  build step: copies src/dashboard/ui to dist/dashboard/ui, and the
+                              repository's assets/hiro, assets/dashboard, assets/icons/dashboard and
+                              assets/icons/hades.ico to dist/dashboard/assets (same layout)
 ```
 
 Engine change: `readLatestReport(repo, { hadesHome, migrate?: boolean })` and
@@ -188,8 +188,7 @@ Download events never carry a URL or a path (as today).
 
 #### Warnings and errors (Requirements 1.5, 1.6)
 
-Warnings come from the result's `warnings` array: first 10, each cut to 300 characters, redacted
-**(Q7)**. A `HadesConfigError` or `BusyError` message (Hades's own one-line text) is kept,
+Warnings come from the result's `warnings` array: first 10, each cut to 300 characters, redacted. A `HadesConfigError` or `BusyError` message (Hades's own one-line text) is kept,
 redacted, cut to 300 characters; any other error is recorded as `Hades failed`.
 
 ### ActivityLog (Requirement 2)
@@ -218,7 +217,8 @@ Guard, in order, for every request:
 1. Host header must be exactly `127.0.0.1:<port>`, else `403`.
 2. Method must be GET or HEAD, else `405`.
 3. `GET /?t=<token>` with the right token: `Set-Cookie: hades_<port>=<token>; HttpOnly;
-   SameSite=Strict; Path=/` and `302` to `/live.html`. **(Q9)**
+   SameSite=Strict; Path=/` and `302` to `/live.html`. The cookie name carries the port because cookies are shared across
+   ports, so two Sessions in the same profile never overwrite each other's token.
 4. Any other request must carry cookie `hades_<port>` equal to the token (constant-time compare),
    else `403`.
 
@@ -230,7 +230,7 @@ Routes:
 | Route | Answer |
 | --- | --- |
 | `/<page>.html`, `/app.js`, `/data.js`, `/fonts/<file>` | file from `dist/dashboard/ui/` |
-| `/assets/<path>` | file from the repository's `assets/` |
+| `/assets/<path>` | file from `dist/dashboard/assets/` |
 | `/api/session` | Session id, number, start time, mode, whether a tool runs |
 | `/api/live` | Session snapshot (below) |
 | `/api/repos` | Home list (Requirement 13) |
@@ -243,8 +243,11 @@ Routes:
 
 Static files: the path is decoded once, must match `^[A-Za-z0-9._/@-]+$`, contain no `..`
 segment, resolve (realpath) inside its root and be a regular file. Types served: `.html`, `.js`,
-`.css`, `.woff2`, `.png`, `.jpg`, `.svg`, `.ico`. The `ui/` root is `dist/dashboard/ui` (copied at
-build, so `npm run build` is enough); the `assets/` root is `<package>/../../assets`.
+`.css`, `.woff2`, `.png`, `.jpg`, `.svg`, `.ico`. Both roots are build copies inside the package, so
+`npm run build` is enough and nothing outside `dist/dashboard/` is ever served: `dist/dashboard/ui`
+for the pages and `dist/dashboard/assets` for `/assets/`. The copy step takes only
+`assets/hiro/`, `assets/dashboard/`, `assets/icons/dashboard/` and `assets/icons/hades.ico`, the
+files the pages reference.
 
 Every `/api/*` body is built by a reader, passed through `redactDeep`, then `JSON.stringify`. A
 reader error answers `500` with `{ error: "<one line>" }` (redacted); the page shows its error
@@ -277,6 +280,11 @@ interface CallState {
 first), whispers: { text, tool, at, link? }[] }`. Pages build every line of copy from these typed
 fields.
 
+When `running` is null and `calls` is not empty, the Live Screen shows the napping strip and keeps
+the running-tool card and the Peeking card on `calls[0]`, titled with the tool's title and
+"finished" (`Judgment finished`, `Warding finished`, `Summoning finished`, `<tool> finished` for
+the others), with every step done. No budget pill is shown.
+
 ### Step lists (Requirement 7.3)
 
 Labels are the page copy; `data.js` holds them. Counts fill in from the phase fields.
@@ -305,14 +313,14 @@ Also records the newest mtime over those folders ("last seen"). Cached 5 s. `had
 **`judgment.ts`.** `readLatestVerdict(root, { hadesHome })`. Omen shape sent: id, severity, title,
 path, line range, body, echo (quote, source label, confidence), `escapedSoul`, cited finding id and
 Scanner (from `evidence` of kind `finding`), `agentPrompt`. Plus `judgedAt`, target kind, short
-SHA or pull request number, counts, summary, `headMatches`, warnings. Most haunted files **(Q5)**:
+SHA or pull request number, counts, summary, `headMatches`, warnings. Most haunted files:
 `findBriefById(verdict.judgmentId)` file entries with `haunted` scores, sorted by score, top 10;
-none when the brief is gone.
+the card is hidden when the brief is gone. No other source is used.
 
 **`underworld.ts`.** `readLatestReport(root, { hadesHome, migrate: false })`: time, summoned count,
 Escaped / Buried / Lost totals, Escaped entries (commit subject = first line of the message,
 short SHA, changed files, Suggested test text when present). Test output excerpts are not sent.
-Warding **(Q6)**: the newer of `findNewestWarding(hadesHome, root)` and the newest verdict's brief
+Warding, one card: the newer (by stored time) of `findNewestWarding(hadesHome, root)` and the newest verdict's brief
 Warding section; sent fields: scope (whole repo or "Changed files of Judgment <sha>"), time,
 counts by severity, per Scanner `{ scanner, status, durationMs? }`, findings
 `{ id, scanner, severity, title, path?, line?, package?, version?, fixedIn? }`. Snippets are never
@@ -335,9 +343,9 @@ ended in `error`, its text is matched against:
 | Code | Matches | Card copy |
 | --- | --- | --- |
 | `stale` | "has new commits since the Judgment" | mockup copy ("The pull request moved on without us." …) |
-| `closed` | "is not open" | (Q2) |
-| `preview` | "preview is unknown or expired", "belongs to another Judgment" | (Q2) |
-| `token` | the Write token missing message | (Q2) |
+| `closed` | "is not open" | "The pull request is closed." / "Cerberus only reviews open pull requests." |
+| `preview` | "preview is unknown or expired", "belongs to another Judgment" | "The preview faded." / "Ask Kiro to preview the review again." |
+| `token` | the Write token missing message | "No write token set." / "Set the write token variable, then ask again." |
 | `other` | anything else | the error's one line |
 
 ### App window (Requirements 5, 6)
@@ -374,7 +382,7 @@ Markup rules, applied to each page without changing its look:
 - **Templates.** A repeated sample card becomes `<template data-t="<name>">` holding one copy of the
   card; the other sample copies are removed.
 - **States.** Each empty, error and loading card is a hidden element `data-state="<name>"` using the
-  existing card markup from `home.html`'s gallery **(Q3)**. Sections that hold data get
+  existing card markup from `home.html`'s gallery, copied into each page that needs it. Sections that hold data get
   `data-section="<name>"` so the script can hide them.
 - **Script.** Each page gets `<script src="data.js" defer></script>` after `app.js` and
   `<body data-page="<name>">`.
@@ -394,8 +402,12 @@ Markup rules, applied to each page without changing its look:
 - Repo selection: reads `?repo=`, falls back as Requirement 13.6, and adds `?repo=<id>` to the
   "This repo" sidebar links.
 - Times: shown in the browser's local time; ages as "2h ago", "Mon".
-- Phantom: shows the Phantom empty card, hides the sample sections, loads only `/api/repos` for the
-  sidebar.
+- Phantom: shows the Phantom empty card ("Phantom is still being summoned." / "Not built yet."), hides
+  the sample sections, loads only `/api/repos` for the sidebar.
+- Loading: while a page's first data request is pending it shows "Lighting the candles…".
+- State copy: Archive empty "No Archive yet." / "Ask Kiro to preview and write the Archive for this
+  repo."; Cerberus empty "Cerberus is asleep." / "No review posted this session."; Warding empty
+  "No wards cast yet." / "Ask Kiro to ward this repo."; the other states use the mockups' lines.
 
 The look-and-behavior list of the brief (colors, cards, banners and art, fireflies, icons, sidebar
 resize, Hiro, scrollbars) is already in the pages and `app.js`; the wiring keeps it as it is.
@@ -545,4 +557,6 @@ server tests do.
 | `test/dashboard/no-leak.test.ts` | 4 | safety: planted secret and Content markers (file content, diff text, commit body, Omen text, fake token in env) are absent from the Activity log; the secret and the file, diff and commit body markers are absent from every served page, endpoint and stream |
 | `test/dashboard/read-only.test.ts` | 4 | safety: serving every Screen, endpoint and the stream leaves the Repo (HEAD, status, index bytes and mtime, file tree) and the Hades home outside `activity/` (including a legacy report in `<home>/reports/`) unchanged |
 
-The real-repo check (task 7) covers the App window, the Host calls and the browser view.
+The real-repo check (task 7) is done by the user in Kiro: the App window, the Host calls, the browser
+view, HEAD and `git status` before and after, and a search of the activity file for a planted fake
+token.

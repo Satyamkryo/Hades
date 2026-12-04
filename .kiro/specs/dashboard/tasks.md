@@ -7,7 +7,7 @@ stream, App window and `hades_dashboard`, page wiring), then the docs, one check
 real-repo check. The finished pages in `packages/mcp-server/src/dashboard/ui/` keep their markup,
 inline styles and copy; wiring only adds hooks, templates, state cards and `data.js`.
 
-Points marked (Q n) in the design follow the answers to the open questions in `requirements.md`.
+The review choices are listed under "Decisions" in `requirements.md`.
 
 ## Tasks
 
@@ -42,18 +42,20 @@ parts. The only required checkpoint is task 6.
 
 - [ ] 2. Dashboard server and live stream
   - [ ] 2.1 Write `src/dashboard/server/guard.ts` (Host, method, first-request token to cookie and
-    redirect, cookie check with constant-time compare), `static.ts` (`dist/dashboard/ui` and the
-    repository `assets/`, path pattern, no `..`, realpath containment, regular files, type
-    allowlist) and `http.ts` (`startDashboard()` on `127.0.0.1` port 0, 32-byte token, security
-    headers on every response, the route table with `/api/session` and `/api/live`, redacted JSON,
+    redirect, cookie check with constant-time compare), `static.ts` (path pattern, no `..`,
+    realpath containment, regular files, type allowlist; roots `dist/dashboard/ui` and
+    `dist/dashboard/assets` only) and `http.ts` (`startDashboard()` on `127.0.0.1` port 0, 32-byte
+    token, security headers on every response, the route table with `/api/session` and `/api/live`, redacted JSON,
     `500` with one line on reader errors, `close()`)
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9_
   - [ ] 2.2 Write `src/dashboard/server/sse.ts`: `/events` stream of the Session's events with `id`,
     `Last-Event-ID` replay from the ring, 15 s keep-alive, at most 8 clients, all streams ended on
     `close()`
     - _Requirements: 4.1, 4.2, 4.3_
-  - [ ] 2.3 Extend `scripts/copy-skills.mjs` (or add a second copy step to the `build` script) to copy
-    `src/dashboard/ui` to `dist/dashboard/ui`; start the server from `index.ts` when
+  - [ ] 2.3 Add `scripts/copy-dashboard.mjs` to the `build` script: copy `src/dashboard/ui` to
+    `dist/dashboard/ui`, and the repository's `assets/hiro/`, `assets/dashboard/`,
+    `assets/icons/dashboard/` and `assets/icons/hades.ico` to `dist/dashboard/assets/` (same layout);
+    start the server from `index.ts` when
     `HADES_DASHBOARD` is not `off` and close it on shutdown
     - _Requirements: 3.5, 5.5_
   - [ ] 2.4 Core test `test/dashboard/server.test.ts`: after the token redirect, `/api/live` returns a
@@ -85,7 +87,7 @@ parts. The only required checkpoint is task 6.
 - [ ] 4. Wire the seven pages to real data
   - [ ] 4.1 Engine: add the `migrate` option to `findNewestReport` and `readLatestReport` in
     `packages/engine/src/report/store.ts` (default `true`). Write `src/dashboard/data/repos.ts`,
-    `judgment.ts`, `underworld.ts`, `archive.ts` and `cerberus.ts` as in the design (Q5, Q6, Q2), and
+    `judgment.ts`, `underworld.ts`, `archive.ts` and `cerberus.ts` as in the design, and
     add their routes (`/api/repos`, `/api/repos/<id>/judgment`, `/underworld`, `/archive`,
     `/api/cerberus`)
     - _Requirements: 8.1–8.6, 9.1–9.6, 10.1–10.4, 11.1–11.4, 13.1, 13.2, 13.7, 14.2, 14.3, 14.7_
@@ -96,18 +98,19 @@ parts. The only required checkpoint is task 6.
     - _Requirements: 4.4, 4.5, 5.7, 13.5, 13.6, 14.5, 14.6_
   - [ ] 4.3 Wire `live.html` and `home.html`: `data-page`, `data-h` hooks with sample values removed,
     `<template>` cards (steps, peeks, earlier calls, whispers, repo cards, sidebar repos), state
-    cards (napping, no repos, error) (Q3, Q4); keep markup, inline styles and copy
-    - _Requirements: 7.1–7.7, 13.1–13.5_
+    cards (napping, no repos, loading, error); when idle the running-tool card keeps the last
+    finished call, titled "… finished"; keep markup, inline styles and copy
+    - _Requirements: 4.6, 4.7, 7.1–7.8, 13.1–13.5_
   - [ ] 4.4 Wire `judgment.html` and `underworld.html`: Omen card template with severity, Echo,
     Escaped soul badge, cited finding and collapsed prompt; severity filter and tally; summary;
     haunted files; Summoning counts and Escaped soul template; Warding card with Scanner status and
-    finding template; the no-Judgment, Underworld empty and Warding empty states (Q2, Q3)
-    - _Requirements: 8.1–8.7, 9.1–9.6_
+    finding template; the no-Judgment, Underworld empty and Warding empty states
+    - _Requirements: 4.6, 4.7, 8.1–8.7, 9.1–9.7_
   - [ ] 4.5 Wire `archive.html`, `cerberus.html` and `phantom.html`: Archive status, counts, code
     block and the Archive empty state; Cerberus last review, landed-Omen template, token pill,
     refusal card and empty state; Phantom sample sections hidden and only the Phantom empty state
-    shown (Q2)
-    - _Requirements: 10.1–10.5, 11.1–11.5, 12.1, 12.2_
+    shown
+    - _Requirements: 4.6, 4.7, 10.1–10.5, 11.1–11.5, 12.1, 12.2_
   - [ ] 4.6 Core test `test/dashboard/screens.test.ts`: for a temp repo with a saved verdict,
     Underworld report, whole-repo Warding report and Archive file (written by the engine's own
     functions), `/api/repos` and the four repo endpoints return the expected values, and every page
@@ -145,25 +148,27 @@ parts. The only required checkpoint is task 6.
   - _Requirements: 15_
 
 - [ ] 7. Real-repo check
-  - [ ] 7.1 Write `scripts/dashboard-check.ts` (root `npm run dashboard-check -- <repo>`): records the
-    Repo's HEAD, status and index; starts the built MCP server over stdio with
-    `HADES_DASHBOARD=auto` and a fake token built from parts in its environment; prints the Dashboard
-    URL; calls `judge` (HEAD commit), `ward` and `resurrect` (`limit: 2`) while the window shows them;
-    fetches every page, endpoint and the stream with the token; searches them and the Session's
-    activity file for the fake token; compares the Repo; prints each result. The user backs up
-    `~/.hades` first and runs it
-    - _Requirements: 17.4_
-  - [ ] 7.2 The user, in Kiro IDE with `E:\demo\dayjs`, sends one prompt per call and watches the
-    window: (1) "Use the Hades judge tool on E:\demo\dayjs with target commit HEAD." (2) "Use the
+  - [ ] 7.1 The user backs up `~/.hades` and opens Kiro IDE on `E:\demo\dayjs` (a throwaway demo
+    clone, never pushed). First the user creates `E:\demo\dayjs\.kiro\settings\mcp.json` with a full
+    `hades` entry: `"command": "node"`, `"args": ["E:\\Hades\\packages\\mcp-server\\dist\\index.js"]`
+    (the same command and args as `E:\Hades\.kiro\settings\mcp.json`, with an absolute path), and
+    `env` setting `HADES_GITHUB_ENTERPRISE_WRITE_TOKEN` to a fake value built from parts in
+    PowerShell (joined strings, never typed as one literal). This workspace config is the only Hades
+    definition used, so the token reaches the server; `judge`, `ward` and `resurrect` never use it.
+    Then the user records the "before" `git -C E:\demo\dayjs rev-parse HEAD` and
+    `git -C E:\demo\dayjs status --porcelain`. In Kiro IDE with the window open, one prompt per
+    call: (1) "Use the Hades judge tool on E:\demo\dayjs with target commit HEAD." (2) "Use the
     Hades ward tool on E:\demo\dayjs." (3) "Use the Hades resurrect tool on E:\demo\dayjs with limit
-    2." Then closes the window and sends (4) "Use the hades_dashboard tool." Records what the Live,
-    Judgment, Underworld & Warding and Home Screens showed
-    - _Requirements: 17.1, 17.2, 17.3_
-  - [ ] 7.3 Write `.kiro/specs/dashboard/real-repo-check.md`: versions, the `dashboard-check` output,
-    the before-and-after comparison, the token search result, and sections for the user's Kiro
-    observations
-    - _Requirements: 17.5_
-
+    2." The user records what the Live, Judgment & Omens, Underworld & Warding and Home Screens
+    showed, closes the window and sends (4) "Use the hades_dashboard tool." Afterwards the user
+    records the "after" HEAD and `git status`, searches the Session's file in `~/.hades/activity/`
+    for the fake token (`Select-String -SimpleMatch`), and deletes
+    `E:\demo\dayjs\.kiro\settings\mcp.json`. The token is never put in any file inside `E:\Hades`
+    - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5_
+  - [ ] 7.2 Write `.kiro/specs/dashboard/real-repo-check.md` from the user's results: versions, HEAD and
+    status before and after, the token search result, and the user's observations per Screen and per
+    call
+    - _Requirements: 17.6_
 ## Task Dependency Graph
 
 ```json
@@ -179,8 +184,7 @@ parts. The only required checkpoint is task 6.
     { "id": 7, "tasks": ["5.1", "5.2", "5.3"] },
     { "id": 8, "tasks": ["6"] },
     { "id": 9, "tasks": ["7.1"] },
-    { "id": 10, "tasks": ["7.2"] },
-    { "id": 11, "tasks": ["7.3"] }
+    { "id": 10, "tasks": ["7.2"] }
   ]
 }
 ```
@@ -205,10 +209,10 @@ flowchart TD
 | 1 Activity feed | none | 1.2 needs 1.1 |
 | 2 Server and live stream | 1 | 2.2 reads the ring of 1.1; 2.5 is always required |
 | 3 App window and `hades_dashboard` | 2 | 3.1 is independent; 3.2 needs the Dashboard URL from 2.1 |
-| 4 Wire the seven pages | 1, 2 | Needs the answers to Q2 to Q6; 4.3 to 4.5 need 4.2; 4.7 and 4.8 are always required |
+| 4 Wire the seven pages | 1, 2 | 4.3 to 4.5 need 4.2; 4.7 and 4.8 are always required |
 | 5 Docs | 3, 4 | 5.1 to 5.3 are independent |
 | 6 Checkpoint | 5 | Required; the user runs the full suites |
-| 7 Real-repo check | 6 | 7.1 is run by the user, 7.2 is done by the user in Kiro; 7.3 records the results |
+| 7 Real-repo check | 6 | 7.1 is done by the user in Kiro; 7.2 records the results |
 
 ## Notes
 
@@ -218,5 +222,5 @@ flowchart TD
   tests.
 - Full suites run only at the checkpoint, and the user runs them in PowerShell with Kiro closed.
 - The pages keep their markup, inline styles and copy; no redesign.
-- The Host calls in 7.2 are made by the user, kept to the listed prompts.
+- The Host calls in 7.1 are made by the user, kept to the listed prompts.
 - Commits are authored by the repo owner only; no AI co-author or "generated by" lines.

@@ -154,10 +154,12 @@ app window, so that nothing else can read what Hades sees.
    live updates) carry it without changing the pages' links.
 4. THE Dashboard server SHALL answer only GET (and HEAD) requests; any other method SHALL get
    `405` with an empty body.
-5. THE Dashboard server SHALL serve the Screens and their files from the built copy of
-   `packages/mcp-server/src/dashboard/ui/`, and the repository's `assets/` folder at `/assets/`,
-   only files inside those folders (no `..`, no symbolic links), only the file types listed in the
-   design.
+5. THE Dashboard server SHALL serve the Screens and their files from `dist/dashboard/ui/` (the
+   build's copy of `packages/mcp-server/src/dashboard/ui/`), and `/assets/` from
+   `dist/dashboard/assets/` (the build's copy of the repository's `assets/hiro/`,
+   `assets/dashboard/`, `assets/icons/dashboard/` and `assets/icons/hades.ico`), only files inside
+   those folders (no `..`, no symbolic links), only the file types listed in the design. It SHALL
+   never serve files from the repository's own `assets/` folder.
 6. THE Dashboard server SHALL send on every response
    `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'`,
    plus `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and
@@ -186,6 +188,10 @@ as it happens.
    SHALL reload their data.
 5. WHEN the live stream and a data request both fail, THE Screen SHALL show the Séance lost state;
    its "Try again" button SHALL reload the page.
+6. WHILE a Screen's first data request is pending, THE Screen SHALL show the loading line
+   "Lighting the candles…".
+7. Each Screen SHALL hold its own copies of the empty, error and loading cards it needs, built from
+   the existing empty-state card markup of `home.html`, hidden until needed.
 
 ### Requirement 5: App window
 
@@ -247,8 +253,10 @@ is doing right now.
    first, with its icon, tool name, duration, start time and counts.
 6. THE Live Screen SHALL show "Whispers": this Session's warning events, with a link to the
    Screen that holds the related result when there is one.
-7. THE Live banner SHALL show the Session pill (Session number and start time) and, when a tool
-   result reported a git host request budget, the budget pill.
+7. THE Live banner SHALL show the Session pill (Session number and start time) and no budget pill.
+8. WHILE no tool call runs and the Session has a finished call, THE running-tool card SHALL keep
+   showing the last finished call with its steps, titled with the tool's title and "finished" (for
+   example "Judgment finished"), and the Peeking card SHALL keep that call's peeks.
 
 ### Requirement 8: Judgment & Omens Screen
 
@@ -265,7 +273,8 @@ without searching chat history.
    "Prompt for AI agent" block collapsed.
 3. THE severity filter and tally SHALL filter the Omen cards and count them by severity.
 4. THE Screen SHALL show the walkthrough summary when the verdict has one.
-5. THE Screen SHALL show "Most haunted files" from the source chosen in the design.
+5. THE Screen SHALL show "Most haunted files" from the newest Judgment's stored brief only (the
+   haunted scores of the files that Judgment saw); WHEN the brief is gone, THE card SHALL be hidden.
 6. WHEN the verdict's HEAD no longer matches the Repo's HEAD, THE Screen SHALL say the verdict is
    from an older HEAD.
 7. WHEN the Repo has no verdict, THE Screen SHALL show the "Nobody has been judged. Yet." state.
@@ -283,11 +292,14 @@ I know where my tests and code are weak.
    the Suggested test when the report has one.
 3. WHEN the Repo has no Underworld report, THE Summoning cards SHALL show the "The Underworld is
    empty." state.
-4. THE Warding card SHALL show the newest Warding (source chosen in the design): its scope and
-   time, finding counts by severity, each Scanner's status and run time, and the findings (title,
-   id, Scanner, severity, path and line, or package and fixed version).
+4. THE Screen SHALL show one Warding card: the newer of the newest whole-repo Warding report and the
+   newest Judgment's Warding section, with its scope ("Whole repo" or "Changed files of Judgment
+   <short SHA>") and time, finding counts by severity, each Scanner's status and run time, and the
+   findings (title, id, Scanner, severity, path and line, or package and fixed version).
 5. A Scanner that did not run SHALL show its status (`notInstalled`, `failed` and the others).
 6. Finding text SHALL be shown as plain text only; Scanner snippets SHALL not be shown.
+7. WHEN the Repo has neither, THE Warding card SHALL show the Warding empty state: "No wards cast
+   yet." / "Ask Kiro to ward this repo."
 
 ### Requirement 10: Archive Screen
 
@@ -303,7 +315,8 @@ reads about my repo.
 2. THE Screen SHALL say whether the file still matches the hash Hades recorded when it wrote it.
 3. THE Screen SHALL show the Hook file row as "not written yet".
 4. WHEN the file is missing, has no marker, or is too large, THE Screen SHALL show the Archive empty
-   state and SHALL not show the file's text.
+   state ("No Archive yet." / "Ask Kiro to preview and write the Archive for this repo.") and SHALL
+   not show the file's text.
 5. THE Screen SHALL be read-only: it offers no write, refresh or remove action, only the mockup's
    "ask Kiro" line.
 
@@ -321,8 +334,16 @@ GitHub.
 3. THE pills SHALL show the pull request number and whether the Write token variable for its host
    is set (the variable name, never its value).
 4. WHEN the newest Cerberus call of this Session was refused, THE refusal card SHALL show the
-   matching refusal from the design's list, else the refusal's one-line text.
-5. WHEN this Session posted nothing, THE Screen SHALL show the Cerberus empty state.
+   matching refusal copy:
+   - pull request moved on: "The pull request moved on without us." with the mockup's next step;
+   - pull request closed: "The pull request is closed." / "Cerberus only reviews open pull
+     requests.";
+   - preview unknown, expired or for another Judgment: "The preview faded." / "Ask Kiro to preview
+     the review again.";
+   - Write token missing: "No write token set." / "Set the write token variable, then ask again.";
+   - any other refusal: the refusal's one-line text.
+5. WHEN this Session posted nothing, THE Screen SHALL show the Cerberus empty state: "Cerberus is
+   asleep." / "No review posted this session."
 
 ### Requirement 12: Phantom Screen
 
@@ -331,8 +352,8 @@ already works.
 
 #### Acceptance Criteria
 
-1. THE Phantom Screen SHALL hide every sample section and show only its empty state, which says
-   Phantom is not built yet.
+1. THE Phantom Screen SHALL hide every sample section and show only its empty state: "Phantom is
+   still being summoned." / "Not built yet."
 2. THE Phantom Screen SHALL make no data request other than the shared ones (Repo list, live
    stream).
 
@@ -411,7 +432,7 @@ feature stays safe as it grows.
 2. `AGENTS.md` and `.kiro/steering/product.md` SHALL list the dashboard as built and add
    `hades_dashboard` to the tool list.
 3. `THIRD_PARTY_LICENSES` SHALL list the bundled fonts (Bricolage Grotesque, Inter, JetBrains Mono)
-   under the SIL Open Font License 1.1.
+   under the SIL Open Font License 1.1. The pages keep these bundled fonts.
 
 ### Requirement 17: Real-repo check
 
@@ -420,16 +441,24 @@ end to end.
 
 #### Acceptance Criteria
 
-1. THE check SHALL open the App window, then the user runs `judge`, `ward` and `resurrect` on
-   `E:\demo\dayjs` from Kiro, one prompt per call, and records that the Live Screen showed each tool,
-   its phases and its files.
-2. THE check SHALL record that the Judgment, Underworld & Warding and Home Screens showed the new
+1. THE user SHALL open Kiro IDE on `E:\demo\dayjs` (a throwaway demo clone, never pushed). Before
+   recording the "before" HEAD and `git status`, THE user SHALL create
+   `E:\demo\dayjs\.kiro\settings\mcp.json` with a full `hades` entry (the same command and args as
+   `E:\Hades\.kiro\settings\mcp.json`, with absolute paths) whose `env` sets
+   `HADES_GITHUB_ENTERPRISE_WRITE_TOKEN` to a fake value built from parts. This workspace config is
+   the only Hades definition used, so the token reaches the server; `judge`, `ward` and `resurrect`
+   never use that variable, and the Shared redaction helper removes it like the other tokens. After
+   recording the "after" HEAD and `git status`, THE user SHALL delete that file. The token SHALL
+   never be put in any file inside `E:\Hades`.
+2. THE user SHALL open the App window, run `judge`, `ward` and `resurrect` on `E:\demo\dayjs` from
+   Kiro, one prompt per call, and record that the Live Screen showed each tool, its phases and its
+   files.
+3. THE user SHALL record that the Judgment, Underworld & Warding and Home Screens showed the new
    results.
-3. THE check SHALL close the App window and reopen it with `hades_dashboard`.
-4. THE check SHALL compare `E:\demo\dayjs` (HEAD, status, index) before and after, and search the
-   Activity log and every served response for a planted fake token built at run time from parts.
-5. THE results SHALL be recorded in `.kiro/specs/dashboard/real-repo-check.md`.
-
+4. THE user SHALL close the App window and reopen it with `hades_dashboard`.
+5. After the check, THE user SHALL record HEAD and `git status` again and search the Session's
+   activity file for the fake token.
+6. THE results SHALL be recorded in `.kiro/specs/dashboard/real-repo-check.md`.
 ## Out of scope
 
 - Chat, repo chat, a standalone AI mode, writing Omens, or any write action from the dashboard.
@@ -438,37 +467,28 @@ end to end.
 - A packaged desktop app.
 - Redesigning the pages.
 
-## Open questions
+## Decisions
 
-1. **Fonts.** The brief says "System fonts only", but the pages load the bundled fonts in `ui/fonts/`
-   (Bricolage Grotesque, Inter, JetBrains Mono) and the brief also asks to list them in
-   `THIRD_PARTY_LICENSES`. (a) keep the bundled fonts as the pages have them; (b) drop them and use
-   system fonts (changes the pages' look).
-2. **Missing state copy.** The mockups have copy for: no repos, no Judgment, Underworld empty, Séance
-   lost, napping. They have none for: Archive empty, Cerberus empty (nothing posted this Session),
-   Warding empty, Phantom not built yet, and loading. (a) you supply the lines; (b) I write lines in
-   the same voice, using the existing empty-state card markup, for your review in the design.
-3. **Where the state cards live.** The empty and error cards exist only in `home.html`'s "When the
-   crypt is quiet" gallery. (a) copy the matching card markup unchanged into each page, hidden until
-   needed; (b) Page script clones them from one shared template file.
-4. **Live card when idle.** (a) hide the running-tool card and Peeking card when no tool runs; (b) keep
-   them showing the last finished call (titled "… finished").
-5. **Most haunted files** on the Judgment Screen. (a) from the newest Judgment's stored brief (scores
-   of the changed files only, as `judge` saw them; hidden when the brief has expired); (b) from the
-   last `rank_haunted` call of this Session (counts only, in its `tool-end` event); (c) both: the
-   brief first, else (b).
-6. **Which Warding** the Underworld Screen shows. (a) the newest of the whole-repo report and the newest
-   Judgment's Warding section (the mockup shows "Changed files of Judgment d97dba6"); (b) whole-repo
-   report only; (c) both, as two cards.
-7. **Warnings in the Activity log.** Tool warnings are Hades's own text but some quote a path or a
-   Scanner's failure reason. (a) keep them, redacted and capped at 300 characters (Requirement 1.5);
-   (b) keep only warnings from a fixed list of known kinds, by code.
-8. **Budget pill.** No tool result reports the git host request budget today. (a) drop the pill in this
-   build; (b) add the budget (`used`, `limit`) to the `ask_history` and `judge` results as a small
-   change, and show it.
-9. **Session token transport.** The pages use absolute `/assets/...` links, so a token in the path would
-   be lost. Requirement 3.3 moves the token from the first URL into a per-port cookie. (a) accept;
-   (b) a token query parameter on every link and asset (edits every page's links).
-10. **Multiple Sessions.** Kiro CLI and Kiro IDE can each run an MCP server. Each gets its own Dashboard
-    server, port and window in the shared profile, and each shows only its own Session. (a) accept;
-    (b) one dashboard for all Sessions (the first server owns it and reads the others' Activity logs).
+From the requirements review:
+
+1. Fonts: keep the bundled fonts in `ui/fonts/` and list them in `THIRD_PARTY_LICENSES`.
+2. State copy: the lines in Requirements 4.6, 9.7, 10.4, 11.4, 11.5 and 12.1, on the existing
+   empty-state card markup.
+3. State cards: copied into each page, hidden until needed (Requirement 4.7).
+4. Live when idle: keep showing the last finished call, titled "… finished" (Requirement 7.8).
+5. Most haunted files: from the stored brief only; hidden when the brief is gone (Requirement 8.5).
+6. Warding: one card, the newer of the whole-repo report and the Judgment's Warding section
+   (Requirement 9.4).
+7. Warnings in the Activity log: kept, redacted, at most 300 characters (Requirement 1.5).
+8. Budget pill: dropped (Requirement 7.7).
+9. Session token: moved into a per-port cookie on the first request (Requirement 3.3).
+10. One dashboard per Session: each MCP server has its own Dashboard server, port and window in the
+    shared profile and shows only its own Session.
+11. Assets: the build copies `assets/hiro/`, `assets/dashboard/`, `assets/icons/dashboard/` and
+    `assets/icons/hades.ico` to `dist/dashboard/assets/`, and `/assets/` is served from there
+    (Requirement 3.5). The icons are included because every page references them.
+12. Real-repo check: no check script. The user opens Kiro IDE on `E:\demo\dayjs`, creates
+    `E:\demo\dayjs\.kiro\settings\mcp.json` with a full `hades` entry (absolute paths) and a fake
+    `HADES_GITHUB_ENTERPRISE_WRITE_TOKEN` built from parts, records HEAD and status before and after,
+    searches the activity file for the fake token, then deletes that file. The token is never put
+    in any file inside `E:\Hades` (Requirement 17).
