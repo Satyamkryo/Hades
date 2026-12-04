@@ -19,6 +19,8 @@ export interface ServerDeps {
   env?: NodeJS.ProcessEnv;
   /** Engine deps for the ward tool (tests inject fake Scanners here). */
   ward?: WardDeps;
+  /** Fetch Cerberus uses for GitHub requests (tests inject the fake host here). */
+  cerberusFetch?: typeof fetch;
 }
 
 export interface ToolContext {

@@ -182,7 +182,7 @@ describe.skipIf(!hasDist)("stdio entry point", () => {
       };
       const byName = new Map(listed.tools.map((tool) => [tool.name, tool.annotations ?? {}]));
       expect([...byName.keys()].sort()).toEqual(
-        ["ask_history", "hades_guide", "judge", "judgment_report", "rank_haunted", "resurrect", "resurrection_report", "submit_omens", "summon", "ward", "ward_report"].sort(),
+        ["archive_preview", "archive_remove", "archive_write", "ask_history", "cerberus_post", "cerberus_preview", "hades_guide", "judge", "judgment_report", "rank_haunted", "resurrect", "resurrection_report", "submit_omens", "summon", "ward", "ward_report"].sort(),
       );
       expect(byName.get("summon")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
       expect(byName.get("resurrect")).toMatchObject({
@@ -199,6 +199,11 @@ describe.skipIf(!hasDist)("stdio entry point", () => {
       expect(byName.get("judgment_report")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
       expect(byName.get("ward")).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: true });
       expect(byName.get("ward_report")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
+      expect(byName.get("archive_preview")).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: false });
+      expect(byName.get("archive_write")).toMatchObject({ readOnlyHint: false, destructiveHint: true, openWorldHint: false });
+      expect(byName.get("archive_remove")).toMatchObject({ readOnlyHint: false, destructiveHint: true, openWorldHint: false });
+      expect(byName.get("cerberus_preview")).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: true });
+      expect(byName.get("cerberus_post")).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: true });
 
       session.send({
         jsonrpc: "2.0",

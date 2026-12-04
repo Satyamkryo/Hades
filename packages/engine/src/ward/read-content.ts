@@ -43,7 +43,7 @@ export async function listTree(repo: string, rev: string, signal?: AbortSignal):
     if (record === "") continue;
     const tab = record.indexOf("\t");
     if (tab === -1) continue;
-    const left = record.slice(0, tab).split(" ");
+    const left = record.slice(0, tab).trim().split(/\s+/);
     const relPath = record.slice(tab + 1);
     if (left.length < 4 || relPath === "") continue;
     const [mode, type, blob, sizeStr] = left as [string, string, string, string];

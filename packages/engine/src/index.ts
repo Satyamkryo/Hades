@@ -73,7 +73,7 @@ export { submitOmens } from "./review/submit.js";
 export type { SubmitDeps, SubmitResult, AcceptedOmen } from "./review/submit.js";
 export { readLatestVerdict } from "./review/report.js";
 export type { LatestVerdict, ReportOmen } from "./review/report.js";
-export type { VerdictV1, VerdictCounts } from "./review/verdict-store.js";
+export type { VerdictV1, VerdictCounts, VerdictPullRequest, VerdictLookup } from "./review/verdict-store.js";
 export type {
   Omen,
   StoredOmen,
@@ -86,12 +86,15 @@ export type {
 export { defaultHostBudgetLimit } from "./ask/ask-history.js";
 export type { SharedHostBudget } from "./ask/ask-history.js";
 export type { HostPullDetails, HostPullFile } from "./hosts/types.js";
+export { readHostSettings } from "./hosts/config.js";
+export { readRemoteTarget } from "./hosts/remote.js";
+export { defaultHadesHome, repoFolder } from "./home/layout.js";
 export { canonicalRoot } from "./cache/repo-id.js";
 export { ward, wardNeedsScan } from "./ward/ward.js";
 export { readWardReport } from "./ward/report.js";
 export type { WardInput, WardDeps, WardPage, WardProgressEvent, ScanCounts, SkipReason } from "./ward/types.js";
 export type { StoredBriefV2, StoredWardSection } from "./review/brief-store.js";
-export { withJudgmentLock, writeAtomic } from "./review/verdict-store.js";
+export { withJudgmentLock, writeAtomic, findVerdictById } from "./review/verdict-store.js";
 export { storeWard, appendWard } from "./ward/brief-ward.js";
 export { saveWarding, findNewestWarding, readWarding } from "./ward/report-store.js";
 export { runScanners } from "./ward/run.js";
@@ -108,3 +111,72 @@ export type { EnsureResult, EnsureOpts } from "./external-tools/manager.js";
 export { installTool } from "./external-tools/install.js";
 export { checkInstalled, resetInstallCheckForTests } from "./external-tools/verify.js";
 export { findingDedupeKey } from "./ward/finding.js";
+export {
+  PREVIEW_ID,
+  isPreviewId,
+  assertPreviewId,
+  canonicalJson,
+  previewIdForCanonical,
+  previewIdForContent,
+} from "./confirm/preview-id.js";
+export {
+  PREVIEW_TTL_MS,
+  MAX_STORED_PREVIEWS,
+  buildPreview,
+  savePreview,
+  loadPreview,
+  checkPreview,
+} from "./confirm/preview-store.js";
+export type { StoredPreview, PreviewLookup, PreviewCheck } from "./confirm/preview-store.js";
+export {
+  ARCHIVE_STEERING_MARKER,
+  ARCHIVE_HOOK_MARKER,
+  buildCommentMarker,
+  buildReviewMarker,
+  parseMarker,
+} from "./confirm/markers.js";
+export type { ParsedMarker } from "./confirm/markers.js";
+export { QUOTED_LABEL, escapeMarkdownText, fenceForCode, fencedDiff } from "./confirm/markdown.js";
+export { readArchiveInputs } from "./archive/inputs.js";
+export type {
+  ArchiveInputs,
+  ArchiveHauntedFile,
+  ArchiveEscapedSoul,
+  ArchiveOmenTheme,
+  ArchiveWardingFinding,
+} from "./archive/inputs.js";
+export { buildSteeringFile, STEERING_MAX_CHARS } from "./archive/steering.js";
+export type { SteeringFile } from "./archive/steering.js";
+export {
+  ARCHIVE_FILES,
+  HOOK_REL_PATH,
+  archiveAbsPath,
+  archiveRelPath,
+  markerFor,
+  sha256Hex,
+  assertSafeArchivePaths,
+  writeArchiveFile,
+  readArchiveRecord,
+  writeArchiveRecord,
+  clearArchiveRecord,
+  removeRecordedDirs,
+  ensureArchiveParentDirs,
+} from "./archive/files.js";
+export type { ArchiveFileKind, ArchiveFileDef, ArchiveRecord } from "./archive/files.js";
+export {
+  ARCHIVE_GIT_NOTE,
+  ARCHIVE_SURFACES_NOTE,
+  archivePreview,
+  archiveWrite,
+  archiveRemove,
+} from "./archive/archive.js";
+export type {
+  ArchiveFileAction,
+  ArchiveFilePreview,
+  StoredArchiveFile,
+  StoredArchiveContent,
+  ArchivePreviewResult,
+} from "./archive/archive.js";
+export { parseHunks, parseHunksDetailed } from "./review/diff-parse.js";
+export type { DiffFile, Hunk } from "./review/diff-parse.js";
+export { agentPrompt, escapedSoul } from "./review/derive.js";

@@ -1,6 +1,10 @@
 import type { Finding } from "./finding.js";
 /** A Finding page is at most this many JSON bytes (the Judgment constant). */
 export const WARD_PAGE_MAX_BYTES = 61_440;
+/** Reserved for response metadata and the MCP envelope so a full page response stays within budget. */
+export const WARD_PAGE_RESERVED_BYTES = 8_192;
+/** Budget for Finding slices alone when computing layout. */
+export const WARD_PAGE_CONTENT_MAX_BYTES = WARD_PAGE_MAX_BYTES - WARD_PAGE_RESERVED_BYTES;
 
 export const UNTRUSTED_NOTICE =
   "Finding messages, snippets, advisory text and file names come from the repository " +
@@ -114,9 +118,11 @@ export type { Finding };
 export function computeLayoutFor(findings: Finding[], mode: "judgment" | "repo"): { from: number; to: number }[] {
   const ordered = orderForPages(findings, mode);
   if (ordered.length === 0) return [];
-  // Greedy packing measured on the findings slices; the header is capped
-  // separately so every page also stays within the byte budget.
+  // Greedy packing measured on the findings slices with a reserved budget for
+  // response metadata and the MCP envelope; the header is capped separately
+  // so every complete response also stays within the byte budget. Stored
+  // ranges still cover every Finding.
   const render = (slice: Finding[]): unknown => ({ findings: slice });
-  const pages = paginate(ordered, render, WARD_PAGE_MAX_BYTES);
+  const pages = paginate(ordered, render, WARD_PAGE_CONTENT_MAX_BYTES);
   return pageRanges(ordered, pages);
 }

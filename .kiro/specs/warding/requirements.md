@@ -572,11 +572,13 @@ ever reading or copying them.
    home and report stay in the Scan snapshot, so it writes nothing into the Repo.
 3. gitleaks SHALL scan a Secret file in place only WHEN the file in the working tree is the
    version being scanned: its git blob id (`git hash-object --path=<file>` without `-w`, which
-   git computes without Hades reading the file and with the same line-ending and clean filters
-   a commit applies, so a CRLF checkout still matches its blob; one call per Secret file, at
-   most 20) equals the New-side blob id (on a Judgment) or the HEAD blob id (whole repo). For
-   `uncommitted`, the working-tree file is the New side. OTHERWISE the file SHALL be skipped
-   with the reason `secretFileNotInPlace`.
+   git computes without Hades reading the file; omitting `-w` or copying the index alone does
+   not prevent external clean-filter execution, so files with a custom `filter` attribute are
+   excluded first via `git check-attr` and never hashed; one call per Secret file, at most 20
+   plus the attribute checks) equals the New-side blob id (on a Judgment) or the HEAD blob id
+   (whole repo). For `uncommitted`, the working-tree file is the New side. A mismatch or a
+   custom filter fails closed. OTHERWISE the file SHALL be skipped with the reason
+   `secretFileNotInPlace`.
 4. A Secret file that is a symbolic link, resolves outside the Repo root, or is larger than
    2 MB SHALL NOT be scanned (checked with `lstat`, which does not open the file).
 5. AT most 20 Secret files SHALL be scanned in place per Warding, in path order; more SHALL be

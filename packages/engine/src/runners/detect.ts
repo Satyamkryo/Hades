@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { HadesAbortError } from "../errors.js";
@@ -6,6 +6,7 @@ import { ensureTool } from "../external-tools/manager.js";
 import type { ManagedTool, ToolManifest } from "../external-tools/manifest.js";
 import { makeSecretRedactor } from "../secrets/redact.js";
 import { scannerPathVariable, SCANNER_ENV_VAR, SCANNER_PROGRAM } from "./binary.js";
+import { scannerEnv } from "./env.js";
 import { runScanner } from "./exec.js";
 import type { ScannerExec, ScannerName, ScannerSource } from "./types.js";
 export type DetectStatus = "found" | "notInstalled" | "tooOld" | "failed";
@@ -48,10 +49,29 @@ export function resetDetectionCacheForTests(): void {
   cache = new Map();
 }
 
-function cacheKey(name: ScannerName, raw: string, platform: NodeJS.Platform): string {
+/**
+ * Skeleton snapshot for version probes: a fresh temp dir with the redirected
+ * home and tmp folders created. Opengrep refuses to start when its home
+ * folder does not exist (`Sys_error ... home: No such file or directory`),
+ * so the probe env points at existing folders. Tokens, keys and `HADES_*`
+ * still never pass: only the allowlisted variables reach the probe.
+ */
+let probeSnap: string | undefined;
+function allowlistedProbeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (probeSnap === undefined) {
+    probeSnap = mkdtempSync(path.join(os.tmpdir(), "hades-probe-"));
+    mkdirSync(path.join(probeSnap, "home"), { recursive: true });
+    mkdirSync(path.join(probeSnap, "tmp"), { recursive: true });
+  }
+  return scannerEnv(env, probeSnap, {});
+}
+
+function cacheKey(name: ScannerName, raw: string, platform: NodeJS.Platform, env: NodeJS.ProcessEnv): string {
   // PATH lookup (`raw === ""`) and an explicit `HADES_*_PATH` are different
-  // configurations and must not share a cache entry.
-  return `${name}${raw}${platform}`;
+  // configurations and must not share a cache entry; PATH lookups must also
+  // not reuse results across different search paths.
+  const searchPath = raw !== "" ? raw : (env["PATH"] ?? "");
+  return `${name}${raw}${platform}${searchPath}`;
 }
 
 function isExistingFile(file: string): boolean {
@@ -96,7 +116,7 @@ export async function detectScanner(
 
   const variable = SCANNER_ENV_VAR[name];
   const raw = scannerPathVariable(name, env);
-  const key = cacheKey(name, raw, platform);
+  const key = cacheKey(name, raw, platform, env);
   const cached = cache.get(key);
   if (cached !== undefined && cached.exec === exec && now() - cached.at < CACHE_TTL_MS) {
     return cached.result;
@@ -106,6 +126,10 @@ export async function detectScanner(
     cache.set(key, { at: now(), result, exec });
     return result;
   };
+  // Version probes run with an allowlisted environment (PATH retained for
+  // lookup/startup, secrets and HADES_* excluded), rooted at an existing
+  // skeleton snapshot so Opengrep finds its home folder.
+  const probeEnv = allowlistedProbeEnv(env);
 
   if (raw !== "") {
     const suffix = platform === "win32" ? " must be an absolute path to an existing .exe file" : " must be an absolute path to an existing file";
@@ -119,7 +143,7 @@ export async function detectScanner(
     try {
       result = await exec(raw, VERSION_ARGS[name], {
         cwd: os.tmpdir(),
-        env,
+        env: probeEnv,
         timeoutMs: VERSION_TIMEOUT_MS,
         maxStdoutBytes: 1024 * 1024,
       });
@@ -154,7 +178,7 @@ export async function detectScanner(
   try {
     result = await exec(program, VERSION_ARGS[name], {
       cwd: os.tmpdir(),
-      env,
+      env: probeEnv,
       timeoutMs: VERSION_TIMEOUT_MS,
       maxStdoutBytes: 1024 * 1024,
     });
@@ -342,7 +366,7 @@ export async function resolveScanner(
   try {
     versionResult = await exec(ensured.program, VERSION_ARGS[name], {
       cwd: os.tmpdir(),
-      env,
+      env: allowlistedProbeEnv(env),
       timeoutMs: VERSION_TIMEOUT_MS,
       maxStdoutBytes: 1024 * 1024,
     });

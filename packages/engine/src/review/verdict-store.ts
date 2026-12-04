@@ -25,6 +25,16 @@ export interface VerdictCounts {
   nitpick: number;
 }
 
+/** The Repo's own pull request, saved when a `pr` Target's verdict is first written (Requirement 14.1). */
+export interface VerdictPullRequest {
+  host: string;
+  project: string;
+  number: number;
+  link: string;
+  baseSha: string;
+  headSha: string;
+}
+
 export interface VerdictV1 {
   schemaVersion: 1;
   judgmentId: string;
@@ -33,6 +43,7 @@ export interface VerdictV1 {
   baseSide: string;
   newSide: string;
   headAtJudge: string | null;
+  pullRequest?: VerdictPullRequest;
   createdAt: string;
   updatedAt: string;
   summary?: string;
@@ -62,6 +73,17 @@ export const verdictSchema = z
     baseSide: z.string(),
     newSide: z.string(),
     headAtJudge: z.string().nullable(),
+    pullRequest: z
+      .object({
+        host: z.string().min(1),
+        project: z.string().min(1),
+        number: z.number().int().positive(),
+        link: z.string().min(1),
+        baseSha: z.string(),
+        headSha: z.string(),
+      })
+      .strict()
+      .optional(),
     createdAt: z.string(),
     updatedAt: z.string(),
     summary: z.string().optional(),
@@ -347,7 +369,7 @@ export interface UpdateResult<T> {
 }
 
 function newVerdict(brief: StoredBriefV1, nowIso: string): VerdictV1 {
-  return {
+  const verdict: VerdictV1 = {
     schemaVersion: 1,
     judgmentId: brief.judgmentId,
     repo: brief.repo,
@@ -361,6 +383,37 @@ function newVerdict(brief: StoredBriefV1, nowIso: string): VerdictV1 {
     omens: [],
     counts: { critical: 0, warning: 0, nitpick: 0 },
   };
+  const pullRequest = pullRequestFor(brief);
+  if (pullRequest !== undefined) verdict.pullRequest = pullRequest;
+  return verdict;
+}
+
+/**
+ * The `pullRequest` section for a `pr` Target's verdict, taken from the Stored
+ * brief when the verdict is first written (Requirement 14.1): the number from
+ * the resolved target, host/project/link from the brief's pull request URL,
+ * base and head SHAs from the verdict's own sides. Absent when the brief has
+ * no pull request details or its link does not parse, so older verdicts read
+ * unchanged.
+ */
+function pullRequestFor(brief: StoredBriefV1): VerdictPullRequest | undefined {
+  if (brief.target.kind !== "pr" || brief.pr === undefined) return undefined;
+  const link = brief.pr.url;
+  let host: string;
+  let project: string;
+  let number: number;
+  try {
+    const parsed = new URL(link);
+    host = parsed.hostname.toLowerCase();
+    const match = /^\/([^/]+)\/([^/]+)\/pull\/([1-9][0-9]{0,8})\/?$/.exec(parsed.pathname);
+    if (match === null) return undefined;
+    project = `${match[1]}/${match[2]}`.toLowerCase();
+    number = Number(match[3]);
+  } catch {
+    return undefined;
+  }
+  if (brief.target.pr !== number) return undefined;
+  return { host, project, number, link, baseSha: brief.target.baseSide, headSha: brief.target.newSide };
 }
 
 /**
@@ -456,6 +509,42 @@ export async function updateVerdict<T>(
   return withJudgmentLock(hadesHome, brief.repo, brief.judgmentId, async () => {
     return run(await readCurrent(file, brief.judgmentId), true);
   });
+}
+
+/** Result of looking a verdict up. `unknown` means "call judge again". */
+export type VerdictLookup = { status: "found"; verdict: VerdictV1 } | { status: "unknown" };
+
+/**
+ * Find a Stored verdict by id without knowing its Repo, built like
+ * `findBriefById`: look in every Repo folder under Hades home. Only the
+ * pattern-checked id becomes part of a path.
+ */
+export async function findVerdictById(hadesHome: string, id: string): Promise<VerdictLookup> {
+  if (!isJudgmentId(id)) return { status: "unknown" };
+  let entries: string[];
+  try {
+    entries = await readdir(hadesHome);
+  } catch {
+    return { status: "unknown" };
+  }
+  for (const entry of entries) {
+    const file = path.join(hadesHome, entry, "verdicts", `${id}.json`);
+    try {
+      if (!(await stat(file)).isFile()) continue;
+    } catch {
+      continue; // not in this folder
+    }
+    let parsed: ReturnType<typeof verdictSchema.safeParse>;
+    try {
+      parsed = verdictSchema.safeParse(JSON.parse(await readFile(file, "utf8")));
+    } catch {
+      continue;
+    }
+    if (parsed.success && parsed.data.judgmentId === id) {
+      return { status: "found", verdict: parsed.data as VerdictV1 };
+    }
+  }
+  return { status: "unknown" };
 }
 
 export interface NewestVerdict {

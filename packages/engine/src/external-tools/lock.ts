@@ -59,6 +59,9 @@ async function readState(toolDir: string): Promise<LockState | undefined> {
 /**
  * Try to take the tool lock once: `wx` create holding `{ pid, startedAt }`.
  * A lock not touched for 60 s is stale: removed, then `wx` tried again.
+ * Stale takeover is serialized by re-reading just before removal: only a
+ * contender that still observes the same stale state removes it, so a
+ * replacement created after the stale observation is not deleted.
  * Returns true when this call now holds the lock.
  */
 export async function tryAcquireLock(toolDir: string, now: number = Date.now()): Promise<boolean> {
@@ -81,6 +84,19 @@ export async function tryAcquireLock(toolDir: string, now: number = Date.now()):
     }
   }
   if (now - state.mtimeMs <= LOCK_STALE_MS) return false;
+  // Re-read before removal: if another contender already replaced the stale
+  // lock (or the holder refreshed it), the observed state differs and this
+  // contender backs off instead of deleting the replacement.
+  const fresh = await readState(toolDir);
+  if (
+    fresh === undefined ||
+    fresh.mtimeMs !== state.mtimeMs ||
+    fresh.pid !== state.pid ||
+    fresh.startedAt !== state.startedAt ||
+    now - fresh.mtimeMs <= LOCK_STALE_MS
+  ) {
+    return false;
+  }
   await rm(file, { force: true }).catch(() => undefined);
   try {
     await writeFile(file, JSON.stringify({ pid: process.pid, startedAt: now }), { flag: "wx" });
@@ -90,15 +106,26 @@ export async function tryAcquireLock(toolDir: string, now: number = Date.now()):
   }
 }
 
-/** Refresh the lock mtime (the holder's heartbeat). */
+/** Refresh the lock mtime (the holder's heartbeat), only when this process still owns it. */
 export async function touchLock(toolDir: string, now: number = Date.now()): Promise<void> {
+  const state = await readState(toolDir).catch(() => undefined);
+  if (state === undefined || state.pid !== process.pid) return;
   const { utimes } = await import("node:fs/promises");
   const at = new Date(now);
   await utimes(lockFile(toolDir), at, at).catch(() => undefined);
 }
 
-/** Release the lock. */
+/** Release the lock, only when this process still owns it. */
 export async function releaseLock(toolDir: string): Promise<void> {
+  const state = await readState(toolDir).catch(() => undefined);
+  if (state !== undefined && state.pid !== process.pid && state.pid !== -1) return;
+  // pid -1 (malformed lock we may have created after takeover) is released
+  // only when we created it: re-check content is ours or malformed.
+  if (state !== undefined && state.pid === -1) {
+    // Malformed locks are never owned; only remove when stale to avoid
+    // deleting another process's fresh malformed write.
+    if (Date.now() - state.mtimeMs <= LOCK_STALE_MS) return;
+  }
   await rm(lockFile(toolDir), { force: true }).catch(() => undefined);
 }
 

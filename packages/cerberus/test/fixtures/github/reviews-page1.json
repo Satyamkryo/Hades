@@ -1,0 +1,13 @@
+[
+  {
+    "id": 3501,
+    "html_url": "https://fake.invalid/octo/lib/pull/7#pullrequestreview-3501",
+    "user": {
+      "login": "hades-bot"
+    },
+    "body": "Earlier review.\n<!-- hades-cerberus:v1 judgment=j-abcdef012345-0123456789abcdef review body-omens=o9 -->",
+    "state": "COMMENTED",
+    "commit_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "submitted_at": "2024-05-01T09:00:00Z"
+  }
+]

@@ -6,7 +6,7 @@ import { HadesAbortError, HadesConfigError } from "../errors.js";
 import { assertOutsideRepo, canonicalForComparison } from "../home/inside.js";
 import { wardingsDir } from "../home/layout.js";
 import type { OsvMode, ScannerName, ScannerRun } from "../runners/types.js";
-import type { Finding } from "./finding.js";
+import { findingSchema, type Finding } from "./finding.js";
 import { assertWardId, createWardId, isWardId } from "./ids.js";
 import type { ScanCounts } from "./types.js";
 
@@ -85,7 +85,7 @@ const wardReportSchema = z
       })
       .strict(),
     configFilesIgnored: z.object({ paths: z.array(z.string()), more: z.number() }).strict(),
-    findings: z.array(z.custom<Finding>((v) => typeof v === "object" && v !== null)),
+    findings: z.array(findingSchema),
     layout: z.array(z.object({ from: z.number(), to: z.number() }).strict()),
     warnings: z.array(z.string()),
     incomplete: z.boolean(),

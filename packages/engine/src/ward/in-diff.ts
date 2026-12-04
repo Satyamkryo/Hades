@@ -34,18 +34,20 @@ export function isInDiff(finding: InDiffFinding, files: InDiffFile[]): boolean {
   if (file === undefined) return false;
   if (file.diffOmitted === true || file.patchMissing === true) return false;
   if (file.status === "binary" || file.status === "submodule") return false;
-  const shown = new Set<number>();
+  const [start, end] = finding.lines;
   for (const hunk of file.hunks) {
     for (const line of hunk.lines) {
-      if ((line.kind === "added" || line.kind === "context") && line.new !== undefined) {
-        shown.add(line.new);
+      // Each shown New-side line is tested against the Finding range, so an
+      // enormous range never iterates more than the shown lines.
+      if (
+        (line.kind === "added" || line.kind === "context") &&
+        line.new !== undefined &&
+        line.new >= start &&
+        line.new <= end
+      ) {
+        return true;
       }
     }
-  }
-  if (shown.size === 0) return false;
-  const [start, end] = finding.lines;
-  for (let n = start; n <= end; n += 1) {
-    if (shown.has(n)) return true;
   }
   return false;
 }

@@ -2,9 +2,10 @@
 
 Hades is an underworld-themed code review and testing suite: Judgment reviews
 code with cited history, Summoning proves which old bugs the current tests would
-miss, and Warding scans code with security scanners. Phantom, Cerberus, and
-The Archive will cover UI tests, pull-request review, and steering memory.
-Built today are Judgment, Summoning and Warding.
+miss, Warding scans code with security scanners, the Archive writes a steering
+file of the repo's bug history, and Cerberus posts a verdict to a pull request
+as a review. Phantom will cover UI tests.
+Built today are Judgment, Summoning, Warding, the Archive and Cerberus.
 Judgment reads the diff of a change plus the history of each changed file, and
 checks findings written against that evidence. Summoning reads a repo's git
 history, finds past bug fixes, and replays each fix in a temporary copy running
@@ -23,11 +24,17 @@ accepted Omens. A **Summoning** is one bug-resurrection run; an **Escaped soul**
 is an old bug the tests still miss; **Buried** means the tests catch it; **Lost**
 means the run could not decide; **The Underworld** is the saved Summoning report;
 an **Echo** is a quoted piece of history evidence. A **Warding** is one security
-scan; a **Finding** is one problem a scanner reported.
+scan; a **Finding** is one problem a scanner reported. **The Archive** is the
+two steering files of the repo's bug history (in this build, the Steering file
+only). A **Cerberus review** is one pull request review posted from a verdict.
 
 ## Safety promises
 
-- Your working tree is never changed. A Summoning runs only in a temporary git
+- Your working tree is never changed, except for the Archive files and only on
+  your confirmation: `archive_write` and `archive_remove` write only
+  `.kiro/steering/hades-archive.md` (the Hook file is not written yet) and only
+  when you confirm with `confirm: true` and the `previewId` from
+  `archive_preview`. A Summoning runs only in a temporary git
   worktree, which is removed when the run finishes or is cancelled.
 - Test files are never reverted as part of a Summoning.
 - Only commit SHAs returned by a Hades tool are cited. A SHA that no longer exists is
@@ -39,12 +46,17 @@ scan; a **Finding** is one problem a scanner reported.
   folder the first time a tool reads reports for that repo. They are moved, never
   deleted: a report is only removed from the old folder once the same bytes are in the
   new one. Old `<repo-id>.db` cache files are left alone and can be deleted by you.
-- Hades only reads from a git host (GET requests). Each token goes only to its own host:
-  `GITHUB_TOKEN` to `api.github.com`, `HADES_GITHUB_ENTERPRISE_TOKEN` to the Enterprise
-  API address, never the other way round.
+- Hades only reads from a git host (GET requests), except for one Cerberus
+  review posted per `cerberus_post` call, and only on your confirmation. Each
+  token goes only to its own host: `GITHUB_TOKEN` to `api.github.com`,
+  `HADES_GITHUB_ENTERPRISE_TOKEN` to the Enterprise API address, never the
+  other way round. Posting uses a separate Write token per host (see the
+  environment table), sent only to its own host.
 - Suggested tests are shown, never added to your repo, and not run. They live only in
   the report.
-- Secrets (`GITHUB_TOKEN`, `HADES_GITHUB_ENTERPRISE_TOKEN`, `HADES_LLM_API_KEY`) only come
+- Secrets (`GITHUB_TOKEN`, `HADES_GITHUB_ENTERPRISE_TOKEN`,
+  `HADES_GITHUB_WRITE_TOKEN`, `HADES_GITHUB_ENTERPRISE_WRITE_TOKEN`,
+  `HADES_LLM_API_KEY`) only come
   from the environment. They never appear in tool input, results, logs, reports, or
   cached files.
 - Secret files (`.env*`, `*.pem`, `*.key`, `id_rsa*`, `*.p12`, `credentials*`) are
@@ -59,7 +71,7 @@ scan; a **Finding** is one problem a scanner reported.
 
 ## Requirements
 
-- Node.js 20 or newer.
+- Node.js 20.3 or newer.
 - On Windows, use Node 24.23 or newer; older versions can print a harmless libuv assertion when a process exits.
 - `git` on your `PATH`.
 - Kiro CLI or Kiro IDE to run the server as an MCP server.
@@ -102,7 +114,12 @@ npm test
 | `judgment_report` | `repo` | Show the latest saved verdict (accepted Omens) for a repo, without judging again. Checks that the commits it cites still exist. Reads git only to validate the repo and check those commits; writes nothing. |
 | `ward` | `repo`, `judgmentId?`, `scanners?`, `page?`, `wardId?`, `timeoutSeconds?` | Scan code with security scanners (Opengrep with Hades's own rules, gitleaks, OSV-Scanner) on a temporary copy of the files, never in the repo. With a `judgmentId` it scans that Judgment's changed files and stores the Findings so Omens can cite them; without one it scans the files tracked at HEAD and saves a report under `~/.hades/<repo-id>/wardings`. A missing scanner is downloaded only when `HADES_AUTO_INSTALL=1` is set, once from its official GitHub release into `~/.hades/external-tools/` and checked against a pinned SHA-256; otherwise it is reported as `notInstalled` with an install hint. |
 | `ward_report` | `repo`, `wardId?`, `page?` | Show the latest saved whole-repo Warding report for a repo, without scanning again. Reads Hades's own storage under `~/.hades/` only; never changes the repo. |
-| `hades_guide` | `name` | Return the Hades guide for a task (`judgment`, `warding`, `explain-line`, `history-question`, `summon-and-guard`). Call before starting a task. |
+| `archive_preview` | `repo` | Preview the Archive: the exact new content of the Steering file, its action (`create`, `update`, `unchanged`), the HEAD it was built from, and a `previewId`. Changes nothing outside Hades home; show the whole Preview to the user and ask before writing. |
+| `archive_write` | `repo`, `previewId`, `confirm` | Write the Archive's Steering file into the repo. Needs the `previewId` from `archive_preview` and the user's yes: it rebuilds the Preview and writes exactly the Stored preview's bytes, or refuses when anything changed. Keep out of any auto-approve list. |
+| `archive_remove` | `repo`, `confirm` | Remove the Archive's Steering file from the repo. Needs the user's yes: it deletes only files Hades wrote, and only recorded folders that are empty afterwards. Keep out of any auto-approve list. |
+| `cerberus_preview` | `judgmentId` | Preview the Cerberus review for a pull request verdict: the full request body, the Body Omens with reasons, the skipped Omens and a `previewId`. Posts nothing; show the whole Preview to the user and ask before posting. |
+| `cerberus_post` | `judgmentId`, `previewId`, `confirm` | Post one `COMMENT` review on the verdict's pull request. Needs the `previewId` from `cerberus_preview` and the user's yes: it rebuilds the Preview and sends exactly one POST of the Stored preview's body, or refuses when anything changed. Keep out of any auto-approve list. |
+| `hades_guide` | `name` | Return the Hades guide for a task (`judgment`, `warding`, `explain-line`, `history-question`, `summon-and-guard`, `archive`, `cerberus`). Call before starting a task. |
 
 `repo` is always an absolute local path to a git repo. `file` is always repo-relative;
 absolute paths, `..` segments, and secret files are rejected before anything runs.
@@ -142,9 +159,7 @@ Lockfiles (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`,
 `npm-shrinkwrap.json`, `bun.lockb`) are listed by path and counts only, with no
 diff, unless named in `files`.
 
-Suggested fixes are shown, never applied. Hades applies no change and posts
-nothing: the verdict holds Omen text only, and posting reviews comes later in
-`packages/cerberus`.
+Suggested fixes are shown, never applied. Hades applies no change itself: the verdict holds Omen text only, and a review reaches the pull request only through Cerberus, on the user's confirmation.
 
 ## Warding
 
@@ -194,12 +209,59 @@ internal packages. Set `HADES_OSV_MODE=off` to turn that off (OSV-Scanner is
 not run), or `offline` to scan with a local database you downloaded yourself
 (Hades never downloads it).
 
+## The Archive
+
+The Archive records the repo's bug history for Kiro in one Steering file,
+`.kiro/steering/hades-archive.md`: haunted files, Escaped souls, recurring
+Omen themes, and open Warding findings, each in Hades's own fixed wording with
+counts, SHAs, dates, paths, rule ids and severities, and no free text from
+commits, Omens or Findings.
+
+Every write takes two tool calls: `archive_preview` returns the exact new
+content with a `previewId`, and `archive_write` writes exactly that content
+with `confirm: true` and the same `previewId`, creating `.kiro/` folders when
+missing. `archive_remove` deletes only files Hades wrote (with their Marker
+and recorded hash) and only recorded folders that are empty afterwards.
+A preview with nothing to write returns `empty: true`.
+
+The files show up in `git status` as new or changed files. Committing them,
+and so sharing them with everyone who clones the repo, is your choice; Hades
+never commits, stages, or ignores anything. Kiro IDE and Kiro CLI V3 load the
+Steering file. The Hook file is not written yet: hooks are paused after the
+spike, so the Archive is the Steering file only for now and nothing warns on
+edit yet.
+
+Two known limitations: if the Steering file changes on disk between
+`archive_preview` and `archive_write`, the write is refused and the user
+previews again (edit race); `archive_remove` deletes the Archive files but
+does not restore an earlier version of them.
+
+## Cerberus
+
+Cerberus posts a Judgment verdict to its pull request on GitHub (github.com
+and GitHub Enterprise Server) as one pull request review, and only there:
+the open pull request recorded in the verdict, with the same head SHA and the
+same repo remote.
+
+Two tool calls: `cerberus_preview` returns the full request body (review body
+plus each inline comment with path, side and lines), the Body Omens with the
+reason each could not be placed, the Omens skipped as already posted, and a
+`previewId`. `cerberus_post` repeats the checks, rebuilds, and sends exactly
+one `POST .../pulls/{number}/reviews` of the Stored preview's body with
+`confirm: true` and the same `previewId`. Placement follows GitHub's own
+diff hunks read at post time; anything outside one hunk goes in the review
+body. A second post after new Omens posts only the new ones.
+
+Every review has `event: "COMMENT"`. Suggested fixes are shown, never applied.
+Cerberus never edits or deletes a comment or review.
+
 ## Known gap
 
 Hades removes known secrets and known key formats from what it
 stores and returns, on a best-effort basis. A secret in an unknown format inside
-the code under review or in scanner output can still appear in a brief, a Stored brief, a verdict
-or a Finding snippet or message.
+the code under review, in scanner output, in Omen text, or in a walkthrough
+summary can still appear in a brief, a Stored brief, a verdict, a Stored
+preview, a posted review, or a Finding snippet or message.
 Do not claim the output is secret-free.
 
 ## Register in Kiro
@@ -222,8 +284,9 @@ The file `.kiro/settings/mcp.json` in this repo already registers the server:
 The relative `args` path resolves from the workspace root in both Kiro CLI and
 Kiro IDE, as verified by the spike runs. There is no `env` block: the parent
 environment is inherited by the server in both hosts, so nothing needs mapping.
-The file contains no secret values, and `resurrect` is not auto-approved, so Kiro
-asks before running repo test scripts.
+The file contains no secret values, and `resurrect`, `archive_write`,
+`archive_remove` and `cerberus_post` are not auto-approved, so Kiro
+asks before running repo test scripts or before any write.
 
 Rebuild after pulling (`npm run build`), then restart Kiro so it picks up the
 fresh `dist/index.js`.
@@ -257,6 +320,8 @@ Hades needs no environment variables to run. These change what it can do:
 | `GITHUB_TOKEN` | Token for `github.com`. Lets `ask_history` read pull request, issue and review-comment text, including private repos. It is sent only to `api.github.com`. Without it, public repos are still read, but GitHub allows only 60 requests an hour. |
 | `HADES_GITHUB_API_URL` | API address of a GitHub Enterprise Server, documented form `https://<host>/api/v3`. Must be `https` and include a non-empty path; `/api/v3` is the usual path, not a required suffix. Repos whose `origin` is on that host are read through it. |
 | `HADES_GITHUB_ENTERPRISE_TOKEN` | Token for the Enterprise host above. It is sent only to that API address, never to `github.com`. |
+| `HADES_GITHUB_WRITE_TOKEN` | Token for posting Cerberus reviews on `github.com`. It is sent only to `https://api.github.com`, in the `Authorization` header. Exact fine-grained permission: repository access to the one repo, "Pull requests: Read and write" (the host adds "Metadata: Read" itself), nothing else. |
+| `HADES_GITHUB_ENTERPRISE_WRITE_TOKEN` | Token for posting Cerberus reviews on the Enterprise host above. It is sent only to that API address, never to `github.com`. Same "Pull requests: Read and write" permission; where fine-grained tokens are unavailable, the classic `repo` scope is the fallback, with the warning that it gives much broader access. |
 | `HADES_GIT_PATH` | Absolute path to the `git` program to use instead of `git` on your `PATH`. |
 | `HADES_OPENGREP_PATH`, `HADES_GITLEAKS_PATH`, `HADES_OSV_SCANNER_PATH` | Absolute path to the scanner program to use instead of the copy on `PATH` (must end in `.exe` on Windows). A scanner with none set and none on `PATH` is downloaded only when `HADES_AUTO_INSTALL=1` is set (see Warding). |
 | `HADES_OSV_MODE` | `online` (the default: package names and versions, never code, are sent to osv.dev; on a private repo that includes private or internal package names), `offline` (use your own local database), or `off` (OSV-Scanner is not run). |
@@ -279,6 +344,8 @@ Set them in the shell before starting Kiro, so the server inherits them. In bash
 export GITHUB_TOKEN="..."
 export HADES_GITHUB_API_URL="https://ghe.example.com/api/v3"
 export HADES_GITHUB_ENTERPRISE_TOKEN="..."
+export HADES_GITHUB_WRITE_TOKEN="..."
+export HADES_GITHUB_ENTERPRISE_WRITE_TOKEN="..."
 export HADES_GIT_PATH="/usr/bin/git"
 export HADES_LLM_BASE_URL="..."
 export HADES_LLM_API_KEY="..."
@@ -291,6 +358,8 @@ In PowerShell:
 $env:GITHUB_TOKEN = "..."
 $env:HADES_GITHUB_API_URL = "https://ghe.example.com/api/v3"
 $env:HADES_GITHUB_ENTERPRISE_TOKEN = "..."
+$env:HADES_GITHUB_WRITE_TOKEN = "..."
+$env:HADES_GITHUB_ENTERPRISE_WRITE_TOKEN = "..."
 $env:HADES_GIT_PATH = "C:\Program Files\Git\cmd\git.exe"
 $env:HADES_LLM_BASE_URL = "..."
 $env:HADES_LLM_API_KEY = "..."
@@ -351,11 +420,22 @@ Built (available today, covered by tests):
   brief, report and tool result passes through it. It removes known secrets
   exactly and known key formats best-effort; secrets in an unknown format are
   not caught.
-- The MCP server (`packages/mcp-server`) with its eleven tools in the table above.
+- The Archive (`packages/engine/src/archive`, `src/confirm`,
+  `packages/mcp-server` tools `archive_preview`, `archive_write`,
+  `archive_remove`): writes the Steering file `.kiro/steering/hades-archive.md`
+  with haunted files, Escaped souls, recurring Omen themes and open Warding
+  findings, only on the user's confirmation through preview then `confirm`.
+  The Hook file is not written yet: hooks are paused after the spike.
+- Cerberus (`packages/cerberus`, `packages/mcp-server` tools
+  `cerberus_preview`, `cerberus_post`): posts a verdict to its pull request on
+  GitHub (github.com and GitHub Enterprise Server) as one `COMMENT` review,
+  placed on GitHub's own diff hunks, only on the user's confirmation through
+  preview then `confirm`, with a separate Write token per host.
+- The MCP server (`packages/mcp-server`) with its sixteen tools in the table above.
 
 In this build, not built yet: engine verification of Suggested tests (running them
 against the code with and without the fix),
-Phantom, Cerberus, The Archive, the dashboard (a live monitor window), GitLab and other
+Phantom, the dashboard (a live monitor window), GitLab and other
 git hosts, the IDE extension, and API, load, UX, and penetration testing. Only the
 Built items above are available.
 

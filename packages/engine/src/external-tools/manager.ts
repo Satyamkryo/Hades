@@ -1,3 +1,4 @@
+import path from "node:path";
 import { HadesAbortError } from "../errors.js";
 import { isInsideRepoFolder, externalToolsDir, resetExternalToolsDirForTests } from "./folder.js";
 import { installTool, readMarker, versionDir } from "./install.js";
@@ -106,7 +107,9 @@ export async function ensureTool(tool: ManagedTool, opts: EnsureOpts): Promise<E
 
   const folder = externalToolsDir(env, opts.hadesHome);
   const key = jobKey(folder, tool, manifest.version);
-  if (isInsideRepoFolder(folder, opts.repoRoot)) {
+  // Check the per-tool directory (not only the base folder) so an existing
+  // symlink at `<tools>/<tool>` cannot redirect lock writes into the Repo.
+  if (isInsideRepoFolder(folder, opts.repoRoot) || isInsideRepoFolder(path.join(folder, tool), opts.repoRoot)) {
     if (auto.value === "off") {
       return unavailable("off", "automatic Scanner downloads are off (set HADES_AUTO_INSTALL=1 to allow them)", manifest.version);
     }
@@ -199,21 +202,20 @@ function startJob(
       }
       const key = jobKey(folder, tool, version);
       // A missing managed copy is a first install, not a repair: it must not
-      // consume the one-repair allowance. Only a corrupt existing copy does.
+      // consume the one-repair allowance. Only a corrupt existing copy does,
+      // and only when replacement actually begins (a cached reuse via
+      // installTool must not consume it).
       const owned = await readMarker(versionDir(folder, tool, version)).catch(() => undefined);
-      if (owned !== undefined) {
-        if (reinstalled.has(key)) {
-          const result: EnsureResult = {
-            state: "unavailable",
-            reason: "downloadFailed",
-            message: redactor.text("the Managed copy failed its check after install"),
-            version,
-          };
-          job.result = result;
-          job.failedAt = (opts.now ?? Date.now)();
-          return result;
-        }
-        reinstalled.add(key);
+      if (owned !== undefined && reinstalled.has(key)) {
+        const result: EnsureResult = {
+          state: "unavailable",
+          reason: "downloadFailed",
+          message: redactor.text("the Managed copy failed its check after install"),
+          version,
+        };
+        job.result = result;
+        job.failedAt = (opts.now ?? Date.now)();
+        return result;
       }
       const mirror = externalToolsMirror(env);
       const installed = await installTool(manifest, platform, {
@@ -236,6 +238,10 @@ function startJob(
         },
       });
       if (!installed.ok) {
+        // Replacement of an invalid copy began: consume the one-repair
+        // allowance even when the download failed (cached hits never reach
+        // here; installTool returns ok:true with cached:true for those).
+        if (owned !== undefined) reinstalled.add(key);
         const reason = installed.reason;
         const result: EnsureResult = {
           state: "unavailable",
@@ -247,6 +253,9 @@ function startJob(
         job.failedAt = (opts.now ?? Date.now)();
         return result;
       }
+      // A fresh install over an invalid copy consumes the allowance; a cached
+      // reuse does not.
+      if (!installed.cached && owned !== undefined) reinstalled.add(key);
       const rechecked = await checkInstalled(tool, platform, { toolsDir: folder, manifests: opts.manifests });
       if (!rechecked.ok) {
         const result: EnsureResult = {

@@ -115,13 +115,11 @@ export const runScanner: ScannerExec = (binary, args, opts) =>
     });
 
     child.stdout?.on("data", (chunk: Buffer) => {
-      if (settled || abortRequested) return;
-      // Decode with StringDecoder so a multi-byte character split across
-      // chunks is not garbled; count raw bytes for the stdout cap.
-      const text = stdoutDecoder.write(chunk);
-      stdout += text;
+      if (settled || abortRequested || tooLarge) return;
+      // Count raw bytes before decoding; once over the cap, stop decoding
+      // or appending that and subsequent chunks while termination is pending.
       stdoutBytes += chunk.length;
-      if (!tooLarge && stdoutBytes > opts.maxStdoutBytes) {
+      if (stdoutBytes > opts.maxStdoutBytes) {
         tooLarge = true;
         if (timer) clearTimeout(timer);
         if (forceTimer) clearTimeout(forceTimer);
@@ -136,7 +134,12 @@ export const runScanner: ScannerExec = (binary, args, opts) =>
         setTimeout(() => {
           if (!settled) finishTooLarge();
         }, KILL_GRACE_MS);
+        return;
       }
+      // Decode with StringDecoder so a multi-byte character split across
+      // chunks is not garbled; only chunks within the cap are decoded.
+      const text = stdoutDecoder.write(chunk);
+      stdout += text;
     });
     child.stderr?.on("data", (chunk: Buffer) => {
       stderr += stderrDecoder.write(chunk);

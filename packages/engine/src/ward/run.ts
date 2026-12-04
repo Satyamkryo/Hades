@@ -75,14 +75,25 @@ function cut(text: string, max: number): string {
   return text.length > max ? text.slice(0, max) : text;
 }
 
-async function readReportFile(file: string): Promise<string | undefined> {
+async function readReportFile(file: string): Promise<{ status: "ok"; text: string } | { status: "oversized" } | { status: "missing" }> {
   try {
     const st = await stat(file);
-    if (st.size > MAX_STDOUT_BYTES) return undefined;
-    return await readFile(file, "utf8");
+    if (st.size > MAX_STDOUT_BYTES) return { status: "oversized" };
+    return { status: "ok", text: await readFile(file, "utf8") };
   } catch {
-    return undefined;
+    return { status: "missing" };
   }
+}
+
+function isInvalidDocumentWarning(warning: string): boolean {
+  return (
+    warning === "gitleaks report is not JSON" ||
+    warning === "gitleaks report did not parse" ||
+    warning === "opengrep output is not JSON" ||
+    warning === "opengrep output did not parse" ||
+    warning === "osv output is not JSON" ||
+    warning === "osv output did not parse"
+  );
 }
 
 function readKnownRuleIds(dir: string): string[] {
@@ -343,14 +354,34 @@ export async function runScanners(
           message = redactor.text(cut(result.stderrTail || `gitleaks exited with code ${result.code}`, 200));
           return;
         }
-        let jsonText = await readReportFile(reportPath);
-        if (jsonText === undefined) {
+        let report = await readReportFile(reportPath);
+        if (report.status === "oversized") {
+          status = "outputTooLarge";
+          message = redactor.text("gitleaks output exceeded 32 MiB");
+          return;
+        }
+        let jsonText: string;
+        if (report.status === "ok") {
+          jsonText = report.text;
+        } else if (result.stdout.trim() !== "") {
           // Fake Scanner in tests returns JSON on stdout without a report file.
-          jsonText = result.stdout.trim() === "" ? "[]" : result.stdout;
+          // Use the stdout fallback only when the executor actually produced
+          // the report on stdout.
+          jsonText = result.stdout;
+        } else {
+          status = "failed";
+          message = redactor.text("gitleaks report could not be read");
+          return;
         }
         const parsed = parseGitleaksReport(jsonText, {
           ...(target !== snapshot.src ? { secretFile: true } : {}),
         });
+        if (parsed.warnings.some(isInvalidDocumentWarning)) {
+          status = "failed";
+          message = redactor.text(cut(parsed.warnings.find(isInvalidDocumentWarning) ?? "gitleaks report did not parse", 200));
+          for (const w of parsed.warnings) warnings.push(redactor.text(w));
+          return;
+        }
         for (const w of parsed.warnings) warnings.push(redactor.text(w));
         if (parsed.dropped > 0) {
           // parseGitleaksReport already warns per dropped record
@@ -449,23 +480,59 @@ export async function runScanners(
             message: redactor.text(cut(result.stderrTail || `opengrep exited with code ${result.code}`, 200)),
           };
         } else {
-          let jsonText = await readReportFile(output);
-          if (jsonText === undefined) jsonText = result.stdout;
-          const knownRuleIds = readKnownRuleIds(packDir);
-          const parsed = parseOpengrepOutput(jsonText, { knownRuleIds });
-          for (const w of parsed.warnings) warnings.push(redactor.text(cut(w, 200)));
-          findings.push(...parsed.findings);
-          run = {
-            scanner: name,
-            status: "ran",
-            ...runSource,
-            durationMs: result.durationMs,
-            findings: parsed.findings.length,
-            ...(result.stderrTail.trim() !== ""
-              ? { message: redactor.text(cut(result.stderrTail.trim(), 200)) }
-              : {}),
-          };
-          if (result.stderrTail.trim() !== "") warnings.push(`opengrep: ${redactor.text(cut(result.stderrTail.trim(), 200))}`);
+          const report = await readReportFile(output);
+          if (report.status === "oversized") {
+            run = {
+              scanner: name,
+              status: "outputTooLarge",
+              ...runSource,
+              durationMs: result.durationMs,
+              findings: 0,
+              message: redactor.text("opengrep output exceeded 32 MiB"),
+            };
+          } else {
+            // Use the stdout fallback only when the executor actually produced
+            // the report on stdout.
+            const jsonText = report.status === "ok" ? report.text : result.stdout;
+            if (report.status === "missing" && result.stdout.trim() === "") {
+              run = {
+                scanner: name,
+                status: "failed",
+                ...runSource,
+                durationMs: result.durationMs,
+                findings: 0,
+                message: redactor.text("opengrep report could not be read"),
+              };
+            } else {
+              const knownRuleIds = readKnownRuleIds(packDir);
+              const parsed = parseOpengrepOutput(jsonText, { knownRuleIds });
+              if (parsed.warnings.some(isInvalidDocumentWarning)) {
+                run = {
+                  scanner: name,
+                  status: "failed",
+                  ...runSource,
+                  durationMs: result.durationMs,
+                  findings: 0,
+                  message: redactor.text(cut(parsed.warnings.find(isInvalidDocumentWarning) ?? "opengrep output did not parse", 200)),
+                };
+                for (const w of parsed.warnings) warnings.push(redactor.text(cut(w, 200)));
+              } else {
+                for (const w of parsed.warnings) warnings.push(redactor.text(cut(w, 200)));
+                findings.push(...parsed.findings);
+                run = {
+                  scanner: name,
+                  status: "ran",
+                  ...runSource,
+                  durationMs: result.durationMs,
+                  findings: parsed.findings.length,
+                  ...(result.stderrTail.trim() !== ""
+                    ? { message: redactor.text(cut(result.stderrTail.trim(), 200)) }
+                    : {}),
+                };
+                if (result.stderrTail.trim() !== "") warnings.push(`opengrep: ${redactor.text(cut(result.stderrTail.trim(), 200))}`);
+              }
+            }
+          }
         }
       } catch (error) {
         if (error instanceof HadesAbortError) throw error;
@@ -549,20 +616,33 @@ export async function runScanners(
           };
         } else {
           const parsed = parseOsvOutput(result.stdout);
-          for (const w of parsed.warnings) warnings.push(redactor.text(w));
-          findings.push(...parsed.findings);
-          run = {
-            scanner: name,
-            status: "ran",
-            ...runSource,
-            durationMs: result.durationMs,
-            findings: parsed.findings.length,
-            osvMode: osvMode as OsvMode,
-            ...(result.stderrTail.trim() !== ""
-              ? { message: redactor.text(cut(result.stderrTail.trim(), 200)) }
-              : {}),
-          };
-          if (result.stderrTail.trim() !== "") warnings.push(`osv-scanner: ${redactor.text(cut(result.stderrTail.trim(), 200))}`);
+          if (parsed.warnings.some(isInvalidDocumentWarning)) {
+            run = {
+              scanner: name,
+              status: "failed",
+              ...runSource,
+              durationMs: result.durationMs,
+              findings: 0,
+              message: redactor.text(cut(parsed.warnings.find(isInvalidDocumentWarning) ?? "osv output did not parse", 200)),
+              osvMode: osvMode as OsvMode,
+            };
+            for (const w of parsed.warnings) warnings.push(redactor.text(w));
+          } else {
+            for (const w of parsed.warnings) warnings.push(redactor.text(w));
+            findings.push(...parsed.findings);
+            run = {
+              scanner: name,
+              status: "ran",
+              ...runSource,
+              durationMs: result.durationMs,
+              findings: parsed.findings.length,
+              osvMode: osvMode as OsvMode,
+              ...(result.stderrTail.trim() !== ""
+                ? { message: redactor.text(cut(result.stderrTail.trim(), 200)) }
+                : {}),
+            };
+            if (result.stderrTail.trim() !== "") warnings.push(`osv-scanner: ${redactor.text(cut(result.stderrTail.trim(), 200))}`);
+          }
         }
       }
     } catch (error) {

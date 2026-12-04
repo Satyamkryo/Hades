@@ -13,6 +13,9 @@
   - GitHub: `https://api.github.com` by default; `HADES_GITHUB_API_URL` (https only) for
     Enterprise Server. One token per host: `GITHUB_TOKEN` is sent only to
     `api.github.com`, `HADES_GITHUB_ENTERPRISE_TOKEN` only to the Enterprise API base.
+    Posting uses a separate Write token per host, each sent only to its own host:
+    `HADES_GITHUB_WRITE_TOKEN` to `api.github.com`,
+    `HADES_GITHUB_ENTERPRISE_WRITE_TOKEN` to the Enterprise API base.
     Never send one host's token to another host; redirects are followed only within the
     same API origin.
   - GitHub is the only git host in this build. GitLab (planned): `https://gitlab.com/api/v4`
@@ -45,12 +48,14 @@
   recorded tool output fixtures, so they pass without the tools installed.
 
 ## Safety rules (never break these)
-- NEVER modify the user's real working tree. Summoning happens only in a temporary, locked
+- NEVER modify the user's real working tree, except for the Archive files on the user's
+  confirmation. Summoning happens only in a temporary, locked
   `git worktree`, removed afterwards. Remove the `node_modules` link first and never
   delete recursively through a link.
 - NEVER revert test files or non-code files when undoing a fix.
 - NEVER cite a commit SHA that doesn't exist in the repo. Verify every SHA before returning.
-- NEVER post comments to a git host unless the user explicitly runs a PR review. The engine
+- NEVER post comments to a git host, except one Cerberus review on the user's
+  confirmation. The engine
   only reads from git hosts.
 - NEVER start a Phantom against a URL outside localhost and `HADES_PHANTOM_ALLOW`.
 - Every test, install, scanner and browser run has a timeout (tests: 120s default) and

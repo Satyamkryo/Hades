@@ -172,7 +172,8 @@ async function wardAll(
   let next = first.data["nextPage"] as Record<string, unknown> | null | undefined;
   while (next !== null && next !== undefined) {
     const tool = String((next as { tool?: unknown }).tool ?? "ward");
-    const more = await call(client, `${label} page ${String((next as { page?: unknown }).page)}`, tool, next as Record<string, unknown>);
+    const args = (next as { input?: unknown }).input;
+    const more = await call(client, `${label} page ${String(((args ?? {}) as { page?: unknown }).page)}`, tool, (args ?? {}) as Record<string, unknown>);
     if (more.isError || more.data === undefined) return { pages, ms: Date.now() - t0, error: more.text };
     pages.push(more.data);
     next = more.data["nextPage"] as Record<string, unknown> | null | undefined;

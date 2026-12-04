@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@hades/engine": path.resolve(__dirname, "../engine/src/index.ts"),
+      "@hades/cerberus": path.resolve(__dirname, "../cerberus/src/index.ts"),
     },
   },
   test: {

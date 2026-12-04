@@ -88,8 +88,8 @@ task 19.
     record it and continue
     - _Requirements: 1.2, 1.3, 1.4, 1.5, 1.6, 3.5, 4.3.3, 9.7, 13.5_
 
-- [ ] 2. The Shared redaction helper
-  - [ ] 2.1 `src/secrets/formats.ts` (the seven key-format families of the design table and the
+- [x] 2. The Shared redaction helper
+  - [x] 2.1 `src/secrets/formats.ts` (the seven key-format families of the design table and the
     private-key block markers) and `src/secrets/redact.ts` (`MASK`, `SECRET_ENV_NAMES`,
     `makeSecretRedactor(env, extra)` with `text()` and `lines()`: exact values longest first with
     the 10-round limit, multi-line exact values masked per line part, key-block state machine
@@ -104,8 +104,8 @@ task 19.
     BEGIN (key material above masked), `\r\n` line ends kept, a 5 MB text within a time bound
     - _Requirements: 14.2, 14.3, 14.4, 14.6_
 
-- [ ] 3. Switch Judgment, Summoning and the Server to the helper (required)
-  - [ ] 3.1 Judgment: `review/judge.ts` and `review/submit.ts` use `makeSecretRedactor(env)`;
+- [x] 3. Switch Judgment, Summoning and the Server to the helper (required)
+  - [x] 3.1 Judgment: `review/judge.ts` and `review/submit.ts` use `makeSecretRedactor(env)`;
     `review/redact-lines.ts` maps `r.lines()` onto diff lines (kinds and numbers unchanged) and
     drops its own key-block logic; `review/redact-brief.ts` loses `makeRedactor`. Update the
     existing tests that used `makeRedactor` or the old line logic (`test/judgment-redact-lines.test.ts`
@@ -114,7 +114,7 @@ task 19.
     key (a format only the helper knows) has it masked in the brief page, the Stored brief file and
     the verdict file
     - _Requirements: 15.1.1, 15.2_
-  - [ ] 3.2 Summoning: `src/report/redact-report.ts` (`redactUnderworldReport`), applied in
+  - [x] 3.2 Summoning: `src/report/redact-report.ts` (`redactUnderworldReport`), applied in
     `resurrect.ts` before `saveReport` and before the report is returned, and in
     `report/store.ts` `readLatestReport` on read; `summon/test-context.ts` uses the helper;
     remove `KEY_FORMATS`, `SECRET_VARIABLES` and `redactSecrets` from `report/redact.ts` (keep
@@ -123,7 +123,7 @@ task 19.
     `testOutputExcerpt` and `baseline.excerpt` hold a Stripe-format key is saved masked, and an
     older report file written with the key unmasked is returned masked by `readLatestReport`
     - _Requirements: 15.1.2, 15.2_
-  - [ ] 3.3 Server: `mcp-server:src/redact.ts` `redactDeep(value, redactor)`;
+  - [x] 3.3 Server: `mcp-server:src/redact.ts` `redactDeep(value, redactor)`;
     `tool-kit.ts` redacts results, errors and progress with `makeSecretRedactor(deps.env ??
     process.env)`; `log.ts` uses the helper; the `shape*` functions in `budget.ts` take a
     `SecretRedactor`. Update the existing Server tests that pass a secret list. Core test, new file
@@ -136,13 +136,13 @@ task 19.
     still masked everywhere they were before
     - _Requirements: 15.1_
 
-- [ ] 4. Runner foundation
-  - [ ] 4.1 `src/util/kill-tree.ts`: `killTree()` moved from `summon/process.ts`, unchanged
+- [x] 4. Runner foundation
+  - [x] 4.1 `src/util/kill-tree.ts`: `killTree()` moved from `summon/process.ts`, unchanged
     behaviour; `process.ts` imports it. `src/runners/types.ts` (`ScannerName`, `ScannerStatus`,
     `ScannerRun`, `ScannerExec`, `ScannerRunResult`). Core test: rerun the existing
     `runCommand` test file(s) unchanged
     - _Requirements: 4.1_
-  - [ ] 4.2 `src/runners/binary.ts` (`HADES_OPENGREP_PATH`, `HADES_GITLEAKS_PATH`,
+  - [x] 4.2 `src/runners/binary.ts` (`HADES_OPENGREP_PATH`, `HADES_GITLEAKS_PATH`,
     `HADES_OSV_SCANNER_PATH`, read once, absolute existing file, `.exe` on Windows, reset for tests)
     and `src/runners/detect.ts` (version commands, version regex, minimums from the spike,
     `notInstalled` / `tooOld` / `failed`, install hints, 60 s cache with an injectable clock). The
@@ -152,14 +152,14 @@ task 19.
     `notInstalled` with the install hint; `8.18.0` gives `tooOld`; a relative
     `HADES_GITLEAKS_PATH` gives `failed` with a message naming the variable and not its value
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 24.2_
-  - [ ] 4.3 `src/runners/env.ts` `scannerEnv()`: the allowlist, the redirected home, cache,
+  - [x] 4.3 `src/runners/env.ts` `scannerEnv()`: the allowlist, the redirected home, cache,
     config and temp variables, the dead proxy for gitleaks, Opengrep and OSV offline, the user's
     proxy for OSV online, the OSV database location from the real environment. Core test
     `test/runners-env.test.ts`: from a source environment holding tokens, `HADES_*`, `GIT_*`,
     `GITLEAKS_CONFIG`, `SEMGREP_RULES` and `PATH`, the result keeps `PATH`, drops all the others,
     and points `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TMP` and `TEMP` into the snapshot
     - _Requirements: 4.3, 11.2, 13.4_
-  - [ ] 4.4 `src/runners/exec.ts` `runScanner()`: `execFile`, argument array, no shell,
+  - [x] 4.4 `src/runners/exec.ts` `runScanner()`: `execFile`, argument array, no shell,
     `windowsHide`, `detached` on POSIX, own timer with `killTree` (bounded 5 s wait for exit),
     32 MiB stdout cap (`tooLarge`), 2,048-character stderr tail, abort through `signal` (rejects
     with `HadesAbortError` after the tree is gone). Required core tests in
@@ -515,7 +515,7 @@ task 19.
     `npm run build; npm test -w packages/engine` in PowerShell with Kiro closed
     - _Requirements: 24.2, 24.5_
 
-- [ ] 15. MCP tools
+- [x] 15. MCP tools
   - [x] 15.1 `mcp-server:src/repo-slots.ts` `RepoSlots(busyMessage)` (the `JudgmentSlots` code with
     the message as a parameter); `judgment-slot.ts` re-exports `JudgmentSlots`; `WardingSlots`
     ("A Warding is already running for <repo>."), keyed by `canonicalRoot`.
@@ -628,16 +628,16 @@ task 19.
     still slip through). No doc claims output is secret-free
     - _Requirements: 11.3, 15.3_
 
-- [ ] 19. Checkpoint before the real-repo check (required). The user runs these in PowerShell
+- [x] 19. Checkpoint before the real-repo check (required). The user runs these in PowerShell
   with Kiro closed: `npm run build; npm test -w packages/engine; npm test -w packages/mcp-server;
   npm run test:props:full`. All pass before task 20
 
 - [ ] 20. Real-repo check on dayjs
-  - [ ] 20.1 The user copies the real `~/.hades` to a backup outside the repo, then runs
+  - [x] 20.1 The user copies the real `~/.hades` to a backup outside the repo, then runs
     `npm run ward-check` (Scanners the user installed, otherwise downloaded by Hades; gitleaks is
     needed for the planted-secret part)
     - _Requirements: 25.1_
-  - [ ] 20.2 Record the printed results in `.kiro/specs/warding/real-repo-check.md`: dayjs HEAD,
+  - [x] 20.2 Record the printed results in `.kiro/specs/warding/real-repo-check.md`: dayjs HEAD,
     Scanner versions, statuses and sources, each download's size, duration, calls and outcome, OSV
     mode, per Warding the files scanned and skipped by reason,
     Findings by Scanner and severity, pages, durations, accepted and rejected Omens, the

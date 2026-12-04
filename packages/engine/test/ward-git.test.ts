@@ -19,7 +19,7 @@ describe("source scan of src/ward", () => {
     } catch {
       files = [];
     }
-    const allowed = new Set(["ls-tree", "ls-files", "cat-file", "rev-parse", "hash-object"]);
+    const allowed = new Set(["ls-tree", "ls-files", "cat-file", "rev-parse", "hash-object", "check-attr"]);
     for (const file of files) {
       const text = readFileSync(path.join(dir, file), "utf8");
       // Scanner runs go through the injected `exec` (runners/exec.ts); the

@@ -1,0 +1,15 @@
+[
+  {
+    "id": 3201,
+    "html_url": "https://fake.invalid/octo/lib/pull/7#discussion_r3201",
+    "path": "src/last.js",
+    "line": 10,
+    "side": "RIGHT",
+    "commit_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "user": {
+      "login": "hades-bot"
+    },
+    "body": "Omen o3 on src/last.js.\n<!-- hades-cerberus:v1 judgment=j-abcdef012345-0123456789abcdef omen=o3 -->",
+    "created_at": "2024-05-01T10:00:00Z"
+  }
+]

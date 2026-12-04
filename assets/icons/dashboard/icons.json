@@ -1,0 +1,386 @@
+[
+  {
+    "name": "live",
+    "file": "live.png",
+    "sheet": 1,
+    "row": 1,
+    "col": 1,
+    "color": "#FF5C8A"
+  },
+  {
+    "name": "judgment",
+    "file": "judgment.png",
+    "sheet": 1,
+    "row": 1,
+    "col": 2,
+    "color": "#FACC15"
+  },
+  {
+    "name": "underworld",
+    "file": "underworld.png",
+    "sheet": 1,
+    "row": 1,
+    "col": 3,
+    "color": "#A78BFA"
+  },
+  {
+    "name": "warding",
+    "file": "warding.png",
+    "sheet": 1,
+    "row": 1,
+    "col": 4,
+    "color": "#34D399"
+  },
+  {
+    "name": "repos",
+    "file": "repos.png",
+    "sheet": 1,
+    "row": 2,
+    "col": 1,
+    "color": "#22E3E6"
+  },
+  {
+    "name": "home",
+    "file": "home.png",
+    "sheet": 1,
+    "row": 2,
+    "col": 2,
+    "color": "#FB923C"
+  },
+  {
+    "name": "settings",
+    "file": "settings.png",
+    "sheet": 1,
+    "row": 2,
+    "col": 3,
+    "color": "#EDEDEF"
+  },
+  {
+    "name": "dashboard",
+    "file": "dashboard.png",
+    "sheet": 1,
+    "row": 2,
+    "col": 4,
+    "color": "#3B82F6"
+  },
+  {
+    "name": "folder",
+    "file": "folder.png",
+    "sheet": 1,
+    "row": 3,
+    "col": 1,
+    "color": "#A3E635"
+  },
+  {
+    "name": "file",
+    "file": "file.png",
+    "sheet": 1,
+    "row": 3,
+    "col": 2,
+    "color": "#38BDF8"
+  },
+  {
+    "name": "commit",
+    "file": "commit.png",
+    "sheet": 1,
+    "row": 3,
+    "col": 3,
+    "color": "#6366F1"
+  },
+  {
+    "name": "branch",
+    "file": "branch.png",
+    "sheet": 1,
+    "row": 3,
+    "col": 4,
+    "color": "#E548DE"
+  },
+  {
+    "name": "pull-request",
+    "file": "pull-request.png",
+    "sheet": 1,
+    "row": 4,
+    "col": 1,
+    "color": "#F43F5E"
+  },
+  {
+    "name": "history",
+    "file": "history.png",
+    "sheet": 1,
+    "row": 4,
+    "col": 2,
+    "color": "#14B8A6"
+  },
+  {
+    "name": "search",
+    "file": "search.png",
+    "sheet": 1,
+    "row": 4,
+    "col": 3,
+    "color": "#FFB000"
+  },
+  {
+    "name": "open-folder",
+    "file": "open-folder.png",
+    "sheet": 1,
+    "row": 4,
+    "col": 4,
+    "color": "#FFAE93"
+  },
+  {
+    "name": "critical",
+    "file": "critical.png",
+    "sheet": 2,
+    "row": 1,
+    "col": 1,
+    "color": "#F43F5E"
+  },
+  {
+    "name": "warning",
+    "file": "warning.png",
+    "sheet": 2,
+    "row": 1,
+    "col": 2,
+    "color": "#FB923C"
+  },
+  {
+    "name": "nitpick",
+    "file": "nitpick.png",
+    "sheet": 2,
+    "row": 1,
+    "col": 3,
+    "color": "#38BDF8"
+  },
+  {
+    "name": "escaped",
+    "file": "escaped.png",
+    "sheet": 2,
+    "row": 1,
+    "col": 4,
+    "color": "#FF5C8A"
+  },
+  {
+    "name": "buried",
+    "file": "buried.png",
+    "sheet": 2,
+    "row": 2,
+    "col": 1,
+    "color": "#34D399"
+  },
+  {
+    "name": "lost",
+    "file": "lost.png",
+    "sheet": 2,
+    "row": 2,
+    "col": 2,
+    "color": "#E548DE"
+  },
+  {
+    "name": "echo",
+    "file": "echo.png",
+    "sheet": 2,
+    "row": 2,
+    "col": 3,
+    "color": "#22E3E6"
+  },
+  {
+    "name": "omen",
+    "file": "omen.png",
+    "sheet": 2,
+    "row": 2,
+    "col": 4,
+    "color": "#A78BFA"
+  },
+  {
+    "name": "haunted-file",
+    "file": "haunted-file.png",
+    "sheet": 2,
+    "row": 3,
+    "col": 1,
+    "color": "#FFAE93"
+  },
+  {
+    "name": "graveyard",
+    "file": "graveyard.png",
+    "sheet": 2,
+    "row": 3,
+    "col": 2,
+    "color": "#6366F1"
+  },
+  {
+    "name": "success",
+    "file": "success.png",
+    "sheet": 2,
+    "row": 3,
+    "col": 3,
+    "color": "#A3E635"
+  },
+  {
+    "name": "error",
+    "file": "error.png",
+    "sheet": 2,
+    "row": 3,
+    "col": 4,
+    "color": "#EDEDEF"
+  },
+  {
+    "name": "info",
+    "file": "info.png",
+    "sheet": 2,
+    "row": 4,
+    "col": 1,
+    "color": "#3B82F6"
+  },
+  {
+    "name": "loading",
+    "file": "loading.png",
+    "sheet": 2,
+    "row": 4,
+    "col": 2,
+    "color": "#14B8A6"
+  },
+  {
+    "name": "napping",
+    "file": "napping.png",
+    "sheet": 2,
+    "row": 4,
+    "col": 3,
+    "color": "#FFB000"
+  },
+  {
+    "name": "awake",
+    "file": "awake.png",
+    "sheet": 2,
+    "row": 4,
+    "col": 4,
+    "color": "#FACC15"
+  },
+  {
+    "name": "scanner",
+    "file": "scanner.png",
+    "sheet": 3,
+    "row": 1,
+    "col": 1,
+    "color": "#34D399"
+  },
+  {
+    "name": "secret",
+    "file": "secret.png",
+    "sheet": 3,
+    "row": 1,
+    "col": 2,
+    "color": "#FFB000"
+  },
+  {
+    "name": "dependency",
+    "file": "dependency.png",
+    "sheet": 3,
+    "row": 1,
+    "col": 3,
+    "color": "#FB923C"
+  },
+  {
+    "name": "code-rule",
+    "file": "code-rule.png",
+    "sheet": 3,
+    "row": 1,
+    "col": 4,
+    "color": "#38BDF8"
+  },
+  {
+    "name": "summon",
+    "file": "summon.png",
+    "sheet": 3,
+    "row": 2,
+    "col": 1,
+    "color": "#A78BFA"
+  },
+  {
+    "name": "test",
+    "file": "test.png",
+    "sheet": 3,
+    "row": 2,
+    "col": 2,
+    "color": "#A3E635"
+  },
+  {
+    "name": "phantom",
+    "file": "phantom.png",
+    "sheet": 3,
+    "row": 2,
+    "col": 3,
+    "color": "#EDEDEF"
+  },
+  {
+    "name": "cerberus",
+    "file": "cerberus.png",
+    "sheet": 3,
+    "row": 2,
+    "col": 4,
+    "color": "#F43F5E"
+  },
+  {
+    "name": "archive",
+    "file": "archive.png",
+    "sheet": 3,
+    "row": 3,
+    "col": 1,
+    "color": "#FFAE93"
+  },
+  {
+    "name": "budget",
+    "file": "budget.png",
+    "sheet": 3,
+    "row": 3,
+    "col": 2,
+    "color": "#FACC15"
+  },
+  {
+    "name": "peek",
+    "file": "peek.png",
+    "sheet": 3,
+    "row": 3,
+    "col": 3,
+    "color": "#3B82F6"
+  },
+  {
+    "name": "session",
+    "file": "session.png",
+    "sheet": 3,
+    "row": 3,
+    "col": 4,
+    "color": "#6366F1"
+  },
+  {
+    "name": "whisper",
+    "file": "whisper.png",
+    "sheet": 3,
+    "row": 4,
+    "col": 1,
+    "color": "#FF5C8A"
+  },
+  {
+    "name": "unplugged",
+    "file": "unplugged.png",
+    "sheet": 3,
+    "row": 4,
+    "col": 2,
+    "color": "#E548DE"
+  },
+  {
+    "name": "download",
+    "file": "download.png",
+    "sheet": 3,
+    "row": 4,
+    "col": 3,
+    "color": "#14B8A6"
+  },
+  {
+    "name": "refresh",
+    "file": "refresh.png",
+    "sheet": 3,
+    "row": 4,
+    "col": 4,
+    "color": "#22E3E6"
+  }
+]
