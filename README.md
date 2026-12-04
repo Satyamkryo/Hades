@@ -1,12 +1,18 @@
 # Hades
 
-Hades is an underworld-themed code review and testing suite: Judgment reviews
-code with cited history, Summoning proves which old bugs the current tests would
-miss, Warding scans code with security scanners, the Archive writes a steering
-file of the repo's bug history, and Cerberus posts a verdict to a pull request
-as a review. Phantom will cover UI tests.
-Built today are Judgment, Summoning, Warding, the Archive, Cerberus and the
-dashboard.
+**A code reviewer that lives in Kiro. Kiro thinks, Hades digs.**
+
+Hades is an underworld-themed code review and testing suite, running as an MCP
+server inside Kiro IDE and Kiro CLI. Judgment reviews code with cited history,
+Summoning proves which old bugs the current tests would miss, Warding scans code
+with security scanners, the Archive writes a steering file of the repo's bug
+history, and Cerberus posts a verdict to a pull request as a review. A live
+dashboard shows every step as it happens. Phantom will cover UI tests.
+
+Built: Judgment, Summoning, Warding, the Archive, Cerberus and the dashboard.
+
+![The Hades dashboard during a Judgment](assets/screenshots/dashboard-live.png)
+
 Judgment reads the diff of a change plus the history of each changed file, and
 checks findings written against that evidence. Summoning reads a repo's git
 history, finds past bug fixes, and replays each fix in a temporary copy running
@@ -45,6 +51,18 @@ your global Kiro config `~\.kiro\settings\mcp.json` (the old file is kept as
 On macOS or Linux, or to set things up by hand, follow
 [Build](#build) and [Register in Kiro](#register-in-kiro) below; both ways give
 the same result.
+
+## Try it in Kiro
+
+Open any git repo in Kiro and ask:
+
+- `Use the Hades judge tool on this repo with target commit HEAD, then review it and submit your Omens.`
+- `Use the Hades ward tool on this repo.`
+- `Use the Hades resurrect tool on this repo with limit 2.`
+- `Use archive_preview on this repo, then archive_write with that previewId.`
+- `Use the hades_dashboard tool.`
+
+The dashboard window also opens on its own the first time Kiro calls a Hades tool.
 
 ## Safety promises
 
@@ -448,7 +466,7 @@ Practical advice:
 
 ## Status
 
-Built (available today, covered by tests):
+Built (available now, covered by tests):
 
 - Judgment (`packages/engine/src/review`, `packages/mcp-server` tools `judge`,
   `submit_omens`, `judgment_report`): reviews uncommitted, staged, commit, range,
