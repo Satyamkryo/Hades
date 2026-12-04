@@ -388,7 +388,8 @@ values there too.
 
 ## Environment variables (all optional)
 
-Hades needs no environment variables to run. These change what it can do:
+Hades needs no environment variables to run, and the install script sets none.
+Skip this section unless you want one of the extras below. Each one is opt-in:
 
 | Variable | Effect |
 | --- | --- |
@@ -411,18 +412,24 @@ variables and each is only ever sent to its own host. A repo on an unknown host,
 no remote, is read from git alone.
 
 Request budget: `ask_history` makes at most 30 host requests per question without the
-host''s own token, and at most 100 with it. Answers are cached, so repeat questions cost
+host's own token, and at most 100 with it. Answers are cached, so repeat questions cost
 fewer requests. A rate limit or a failed request becomes a warning, never an error.
 
-Set them in the shell before starting Kiro, so the server inherits them. In bash:
+Set only the ones you need, in the shell before starting Kiro, so the server
+inherits them. In bash:
 
 ```sh
+# Optional: let ask_history read GitHub pull requests and issues (read-only)
 export GITHUB_TOKEN="..."
+# Optional: GitHub Enterprise instead of github.com
 export HADES_GITHUB_API_URL="https://ghe.example.com/api/v3"
 export HADES_GITHUB_ENTERPRISE_TOKEN="..."
+# Optional: let Cerberus post reviews on your pull requests
 export HADES_GITHUB_WRITE_TOKEN="..."
 export HADES_GITHUB_ENTERPRISE_WRITE_TOKEN="..."
+# Optional: only if git is not on your PATH
 export HADES_GIT_PATH="/usr/bin/git"
+# Optional, off by default: let Summoning use a model you choose
 export HADES_LLM_BASE_URL="..."
 export HADES_LLM_API_KEY="..."
 export HADES_LLM_MODEL="..."
@@ -431,16 +438,22 @@ export HADES_LLM_MODEL="..."
 In PowerShell:
 
 ```powershell
+# Optional: let ask_history read GitHub pull requests and issues (read-only)
 $env:GITHUB_TOKEN = "..."
+# Optional: GitHub Enterprise instead of github.com
 $env:HADES_GITHUB_API_URL = "https://ghe.example.com/api/v3"
 $env:HADES_GITHUB_ENTERPRISE_TOKEN = "..."
+# Optional: let Cerberus post reviews on your pull requests
 $env:HADES_GITHUB_WRITE_TOKEN = "..."
 $env:HADES_GITHUB_ENTERPRISE_WRITE_TOKEN = "..."
+# Optional: only if git is not on your PATH
 $env:HADES_GIT_PATH = "C:\Program Files\Git\cmd\git.exe"
+# Optional, off by default: let Summoning use a model you choose
 $env:HADES_LLM_BASE_URL = "..."
 $env:HADES_LLM_API_KEY = "..."
 $env:HADES_LLM_MODEL = "..."
 ```
+
 Do not put values in `mcp.json`. A bad `HADES_GITHUB_API_URL` (not `https`, or with no path) is ignored with a warning. A partially set `HADES_LLM_*` group is treated
 as unset, with a warning naming the missing names.
 
