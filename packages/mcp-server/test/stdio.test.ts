@@ -61,6 +61,8 @@ async function startServer(home: string): Promise<Session> {
       ...process.env,
       HOME: home,
       USERPROFILE: home,
+      // The spawned server must never open a real browser window in tests.
+      HADES_DASHBOARD: "off",
       HADES_LLM_BASE_URL: "",
       HADES_LLM_API_KEY: "",
       HADES_LLM_MODEL: "",
@@ -182,7 +184,7 @@ describe.skipIf(!hasDist)("stdio entry point", () => {
       };
       const byName = new Map(listed.tools.map((tool) => [tool.name, tool.annotations ?? {}]));
       expect([...byName.keys()].sort()).toEqual(
-        ["archive_preview", "archive_remove", "archive_write", "ask_history", "cerberus_post", "cerberus_preview", "hades_guide", "judge", "judgment_report", "rank_haunted", "resurrect", "resurrection_report", "submit_omens", "summon", "ward", "ward_report"].sort(),
+        ["archive_preview", "archive_remove", "archive_write", "ask_history", "cerberus_post", "cerberus_preview", "hades_dashboard", "hades_guide", "judge", "judgment_report", "rank_haunted", "resurrect", "resurrection_report", "submit_omens", "summon", "ward", "ward_report"].sort(),
       );
       expect(byName.get("summon")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
       expect(byName.get("resurrect")).toMatchObject({
@@ -194,6 +196,7 @@ describe.skipIf(!hasDist)("stdio entry point", () => {
       expect(byName.get("ask_history")).toMatchObject({ readOnlyHint: true, openWorldHint: true });
       expect(byName.get("rank_haunted")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
       expect(byName.get("hades_guide")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
+      expect(byName.get("hades_dashboard")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
       expect(byName.get("judge")).toMatchObject({ readOnlyHint: true, openWorldHint: true });
       expect(byName.get("submit_omens")).toMatchObject({ readOnlyHint: true, openWorldHint: false });
       expect(byName.get("judgment_report")).toMatchObject({ readOnlyHint: true, openWorldHint: false });

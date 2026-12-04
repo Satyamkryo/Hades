@@ -36,8 +36,8 @@ Bitbucket (Cloud and Data Center) and Azure DevOps (Services and Server).
 
 **Status.** Built today: Judgment, Summoning (feature 2), Warding (feature 3),
 the history tools in the MCP server, The Archive (the Steering file; the Hook
-file is not written yet) and Cerberus (GitHub only).
-In this build, not built yet: the dashboard and Phantom. Later: GitLab, Bitbucket,
+file is not written yet), Cerberus (GitHub only) and the dashboard.
+In this build, not built yet: Phantom. Later: GitLab, Bitbucket,
 Azure DevOps, the IDE extension, and API, load, UX and penetration testing. The sections
 below describe the intended design, not what works now. User-facing text never describes
 an unbuilt feature as available.
@@ -241,7 +241,7 @@ Kiro CLI · Kiro IDE (MCP host)      Cerberus (PR reviewer)      Dashboard
   tool, one file each.
 
 MCP tools (built): `summon(repo)`, `resurrect(repo, limit?, shas?, suggestTests?)`, `resurrection_report(repo)`,
-`ask_history(repo, file, lines?, symbol?)`, `rank_haunted(repo)`, `hades_guide(name)`,
+`ask_history(repo, file, lines?, symbol?)`, `rank_haunted(repo)`, `hades_guide(name)`, `hades_dashboard()`,
 `judge(repo, target?, files?, page?, judgmentId?)`, `submit_omens(judgmentId, omens, summary?)`, `judgment_report(repo)`,
 `ward(repo, judgmentId?, scanners?, page?, wardId?, timeoutSeconds?)`, `ward_report(repo, wardId?, page?)`,
 `archive_preview(repo)`, `archive_write(repo, previewId, confirm)`, `archive_remove(repo, confirm)`,

@@ -7,7 +7,7 @@
     "node": ">=20.3"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/copy-skills.mjs",
+    "build": "tsc -p tsconfig.json && node scripts/copy-skills.mjs && node scripts/copy-dashboard.mjs",
     "test": "vitest run"
   },
   "dependencies": {

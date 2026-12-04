@@ -41,6 +41,19 @@ Programs
   Called as: separate program, installed by the user or downloaded unchanged by Hades at runtime from the project's official GitHub release (engine:src/external-tools/manifest.ts, tag v2.7.1), never bundled in the Hades package or repo
   Notes:     vulnerable-dependency scanner; in online mode it contacts osv.dev with package names and versions (never code). The release assets ship no licence file, so the full Apache-2.0 text is copied under "Licence texts" below.
 
+Bundled fonts
+-------------
+
+  The dashboard pages keep their bundled fonts in
+  packages/mcp-server/src/dashboard/ui/fonts/ (copied unchanged by the build
+  into dist/dashboard/ui/fonts/):
+
+  Name:      Bricolage Grotesque, Inter, JetBrains Mono
+  License:   SIL Open Font License 1.1
+  Location:  packages/mcp-server/src/dashboard/ui/fonts/ (with licence texts in OFL-LICENSES.txt)
+  Called as: bundled font files served by the dashboard server to its own pages only
+  Notes:     the licence texts are kept in the fonts folder, not repeated here.
+
 Licence texts
 -------------
 
