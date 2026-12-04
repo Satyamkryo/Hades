@@ -424,7 +424,7 @@
       show(peeks);
       var isRunning = !!live.running;
       var done = current.steps.filter(function (st) { return st.state === "done"; }).length;
-      var total = isRunning ? current.steps.length + 1 : current.steps.length;
+      var total = isRunning ? current.steps.length + 1 : Math.max(1, current.steps.length);
       if (!isRunning) done = total;
       setIcon(document.querySelector('[data-icon="run-icon"]'), toolIcon(current.tool));
       fill(document, {
@@ -788,7 +788,12 @@
             soulsBox.insertBefore(node, note);
           });
         }
-        if (note) note.hidden = summoning.souls.length === 0;
+        if (note) {
+          note.hidden = false;
+          note.textContent = summoning.souls.length === 0
+            ? "None escaped: your tests caught every bug we brought back."
+            : "Suggested tests are shown, never added. Hades doesn’t touch your code. Kiro can, if you ask nicely.";
+        }
       }
     }
     var warding = data.warding;
@@ -796,8 +801,7 @@
     var wardBody = sectionOf("ward-body");
     if (!warding.found) {
       states.push("empty-warding");
-      hide(wardBody);
-      fill(document, { "ward-title": "Warding", "ward-meta": "No scan for this repo yet.", "ward-total": "0" });
+      hide(sectionOf("warding"));
     } else {
       show(wardBody);
       var scope = warding.scope === "repo" ? "Whole repo" : "Changed files of Judgment " + (warding.judgmentSha || "");
