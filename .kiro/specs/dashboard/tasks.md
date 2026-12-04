@@ -142,13 +142,13 @@ parts. The only required checkpoint is task 6.
     in `OFL-LICENSES.txt`)
     - _Requirements: 16.3_
 
-- [ ] 6. Checkpoint
+- [x] 6. Checkpoint
   - The user runs these in PowerShell with Kiro closed: `npm run build; npm test -w packages/engine;
     npm test -w packages/mcp-server`. All must pass before task 7
   - _Requirements: 15_
 
-- [ ] 7. Real-repo check
-  - [ ] 7.1 The user backs up `~/.hades` and opens Kiro IDE on `E:\demo\dayjs` (a throwaway demo
+- [x] 7. Real-repo check
+  - [x] 7.1 The user backs up `~/.hades` and opens Kiro IDE on `E:\demo\dayjs` (a throwaway demo
     clone, never pushed). First the user creates `E:\demo\dayjs\.kiro\settings\mcp.json` with a full
     `hades` entry: `"command": "node"`, `"args": ["E:\\Hades\\packages\\mcp-server\\dist\\index.js"]`
     (the same command and args as `E:\Hades\.kiro\settings\mcp.json`, with an absolute path), and
@@ -165,7 +165,7 @@ parts. The only required checkpoint is task 6.
     for the fake token (`Select-String -SimpleMatch`), and deletes
     `E:\demo\dayjs\.kiro\settings\mcp.json`. The token is never put in any file inside `E:\Hades`
     - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5_
-  - [ ] 7.2 Write `.kiro/specs/dashboard/real-repo-check.md` from the user's results: versions, HEAD and
+  - [x] 7.2 Write `.kiro/specs/dashboard/real-repo-check.md` from the user's results: versions, HEAD and
     status before and after, the token search result, and the user's observations per Screen and per
     call
     - _Requirements: 17.6_
