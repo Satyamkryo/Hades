@@ -25,7 +25,7 @@ request to a real git host: Cerberus and Cerberus-tool tests inject a fake `fetc
 realistic GitHub responses, and a test setup check fails any request to another host
 (Requirement 23.2.6). The only required checkpoint is task 16.
 
-- [ ] 1. Spike: Kiro hooks and steering; the `INSTRUCTIONS` fix
+- [x] 1. Spike: Kiro hooks and steering; the `INSTRUCTIONS` fix
   - [x] 1.1 Write `scripts/archive-spike.ts` (root `npm run archive-spike`): it makes a throwaway
     git repo `hades-archive-spike-*` in the OS temp directory with two source files, a steering
     file `.kiro/steering/hades-archive.md` (`inclusion: fileMatch`, a `fileMatchPattern` array
@@ -37,7 +37,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     repo path, the exact sample text, and the three prompts below. It writes nothing outside that
     folder
     - _Requirements: 1.1_
-  - [ ] 1.2 The user opens the spike repo in Kiro IDE and sends the three prompts, one per call:
+  - [x] 1.2 The user opens the spike repo in Kiro IDE and sends the three prompts, one per call:
     (1) "Edit `<file A>`: add one comment line at the top." (agent edit of a file the hooks name);
     (2) the user edits and saves `<file A>` in the editor (Ctrl+S), no prompt;
     (3) "Edit `<file B>`: add one comment line at the top." (a file no hook names). For each, the
@@ -64,7 +64,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     sentence and is under 1,500 characters
     - _Requirements: 21.4_
 
-- [ ] 2. Shared preview, confirm, Marker and text safety pieces (`src/confirm/`)
+- [x] 2. Shared preview, confirm, Marker and text safety pieces (`src/confirm/`)
   - [x] 2.1 `src/confirm/preview-id.ts` (canonical JSON with sorted keys, SHA-256, `p-` + 32 hex,
     pattern check) and `src/confirm/preview-store.ts` (`<Repo folder>/previews/<previewId>.json`,
     atomic write, 1-hour expiry, cap 20 removing only pattern-named files, pattern check before
@@ -90,7 +90,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     `makeSecretRedactor`
     - _Requirements: 18.5_
 
-- [ ] 3. Archive inputs (`src/archive/inputs.ts`)
+- [x] 3. Archive inputs (`src/archive/inputs.ts`)
   - [x] 3.1 Read the Archive's data: one `rankHaunted` call (top 10, score above 0), Escaped
     souls from the latest Underworld report, the newest 50 verdicts (files with accepted Omens in
     2 or more Judgments, counts by severity, up to 3 `judgmentId`s with dates), the newest
@@ -102,7 +102,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     haunted files, Escaped souls, theme and Findings, with the gitleaks Finding counted, not listed
     - _Requirements: 9.1, 9.3, 9.4, 5.5_
 
-- [ ] 4. Archive file texts
+- [x] 4. Archive file texts
   - [x] 4.1 `src/archive/steering.ts`: the Steering file of Requirement 9 (front matter with
     escaped `fileMatchPattern`, the Marker, the sections in order with Hades's fixed sentences,
     "no data" lines, the 8,000-character cap with "N more" lines, the Shared redaction helper
@@ -118,7 +118,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     set
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 4.1_
 
-- [ ] 5. Archive preview, write and remove (`src/archive/files.ts`, `src/archive/archive.ts`)
+- [x] 5. Archive preview, write and remove (`src/archive/files.ts`, `src/archive/archive.ts`)
   - [x] 5.1 `archivePreview` and `archiveWrite`: fixed paths; actions `create`, `update`,
     `unchanged`; the Marker check (a file without it is a tool error naming it); the
     edited-since-write flag from `<Repo folder>/archive.json`; symlink and outside-Repo refusal
@@ -146,7 +146,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     in no Archive file, Stored preview or result
     - _Requirements: 23.2.1, 23.2.2, 23.2.3, 23.2.5_
 
-- [ ] 6. Archive MCP tools
+- [x] 6. Archive MCP tools
   - [x] 6.1 `packages/mcp-server/src/tools/archive-preview.ts`, `archive-write.ts`,
     `archive-remove.ts`: strict inputs (`previewId` pattern, `confirm` boolean), output schemas,
     the annotations of Requirement 20.3, descriptions that start with what they change, Readable
@@ -157,7 +157,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     client): preview, write with its `previewId`, then remove, on a fixture repo
     - _Requirements: 2.4, 3.8, 3.9, 6.1, 6.2, 6.3, 7.4, 20.1, 20.2, 20.3, 20.4_
 
-- [ ] 7. Verdict changes for Cerberus
+- [x] 7. Verdict changes for Cerberus
   - [x] 7.1 Add the optional `pullRequest` section (host, project, number, link, base and head
     SHA) to the verdict schema, filled from the Stored brief when a `pr` Target's verdict is first
     written; older verdicts still read. Add `findVerdictById(hadesHome, judgmentId)` built like
@@ -165,7 +165,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     a `pr` Judgment's verdict holds the section, and `findVerdictById` finds it
     - _Requirements: 14.1_
 
-- [ ] 8. The Cerberus package and its GitHub client
+- [x] 8. The Cerberus package and its GitHub client
   - [x] 8.1 Create `packages/cerberus` (workspace package depending on `@hades/engine`;
     `package.json`, strict `tsconfig.json`, Vitest config aliasing `@hades/engine` to
     `packages/engine/src/index.ts`, `test/setup.ts` with the real-home guard, the leaked-temp
@@ -187,7 +187,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     and returns the parsed body from the fake host
     - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.6, 19.1, 19.2, 6.4_
 
-- [ ] 9. GitHub reads and placement
+- [x] 9. GitHub reads and placement
   - [x] 9.1 `src/pull.ts`: pull request, files (paged), review comments (paged), reviews (paged),
     `GET /user`, with zod on the real response fields and the request caps of Requirement 19.3;
     a cap or rate limit before the last comment or review page is an error (Requirement 17.6).
@@ -202,7 +202,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     the Design notes table gives the expected comment fields or Body Omen
     - _Requirements: 16.4, 16.5, 16.6_
 
-- [ ] 10. Rendering and duplicates
+- [x] 10. Rendering and duplicates
   - [x] 10.1 `src/render.ts`: the review body and comment bodies of Requirement 16 (title line,
     quoted summary, counts, Body Omens with reasons, the "shown, never applied" line, severity,
     title, Escaped soul badge, explanation, echo with its Source link, suggested fix in a `diff`
@@ -217,7 +217,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     own user's Markers are left out
     - _Requirements: 17.1, 17.2_
 
-- [ ] 11. Cerberus preview and post (`src/cerberus.ts`)
+- [x] 11. Cerberus preview and post (`src/cerberus.ts`)
   - [x] 11.1 `cerberusPreview(judgmentId)`: `findVerdictById`, the checks of Requirement 14 (pr
     Target, `pullRequest` section, Host mode, same host and project as `origin`, Omens or summary
     present), the pull request read (open only, drafts allowed; head SHA equal to the verdict's),
@@ -242,7 +242,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     own host and none used a Read token
     - _Requirements: 23.2.1, 23.2.2, 23.2.4, 23.2.5, 23.2.6, 18.3_
 
-- [ ] 12. Cerberus MCP tools
+- [x] 12. Cerberus MCP tools
   - [x] 12.1 `packages/mcp-server` depends on `packages/cerberus`. `src/tools/cerberus-preview.ts`
     and `src/tools/cerberus-post.ts`: strict inputs (`judgmentId` and `previewId` patterns,
     `confirm` boolean), output schemas, the annotations of Requirement 20.3, descriptions that
@@ -253,7 +253,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     fake host): preview then post on a `pr` verdict
     - _Requirements: 2.4, 13.3, 13.4, 20.1, 20.2, 20.3, 20.4, 6.1, 6.3_
 
-- [ ] 13. Guides and Server instructions
+- [x] 13. Guides and Server instructions
   - [x] 13.1 Write `skills/archive/SKILL.md` and `skills/cerberus/SKILL.md` (Requirement 21.2),
     add `archive` and `cerberus` to the guide table, and add the write sentence to
     `INSTRUCTIONS` (under 1,500 characters with the Labels sentence). Update tests and docs that
@@ -261,7 +261,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     both new guides
     - _Requirements: 21.1, 21.2, 21.3, 21.5, 3.8, 5.2_
 
-- [ ] 14. Check scripts
+- [x] 14. Check scripts
   - [x] 14.1 `scripts/archive-check.ts` (root `npm run archive-check`), starting the built Server
     over stdio: phase `write` clones `E:\demo\dayjs` with `git clone --no-hardlinks` into a
     `hades-archive-check-*` folder, records the listing (names, sizes, hashes), `git status
@@ -280,7 +280,7 @@ realistic GitHub responses, and a test setup check fails any request to another 
     used, never its value, and records a rate limit without failing. Typecheck only
     - _Requirements: 24.2, 24.3_
 
-- [ ] 15. Docs
+- [x] 15. Docs
   - [x] 15.1 Update the root `README.md`: both features, the five Tools, preview and confirm,
     the Write tokens and the exact fine-grained permission (plus the classic `repo` fallback for
     Enterprise Server, with its warning), keeping the three write Tools out of auto-approve, the
@@ -293,26 +293,26 @@ realistic GitHub responses, and a test setup check fails any request to another 
     `THIRD_PARTY_LICENSES` only if a dependency was added
     - _Requirements: 22.1.2, 22.1.3, 22.1.4_
 
-- [ ] 16. Checkpoint before the real-repo checks
+- [x] 16. Checkpoint before the real-repo checks
   - The user runs these in PowerShell with Kiro closed: `npm run build; npm test -w
     packages/engine; npm test -w packages/mcp-server; npm test -w packages/cerberus`. All must
     pass before task 17. Ask the user if questions arise
   - _Requirements: 23_
 
-- [ ] 17. Real-repo checks
-  - [ ] 17.1 Archive check, run by the user after backing up `~/.hades`: `npm run archive-check
+- [x] 17. Real-repo checks
+  - [x] 17.1 Archive check, run by the user after backing up `~/.hades`: `npm run archive-check
     -- write`; open the printed clone in Kiro IDE and confirm the Steering file loads with its
     expected sections (Steering-file-only flow; the Hook file is not written yet, so the Kiro
     IDE hook observation moves to the later Hook task); then
     `npm run archive-check -- finish <clone>`
     - _Requirements: 24.1_
-  - [ ] 17.2 Cerberus check, run by the user on a test repo they own on github.com (not dayjs),
+  - [x] 17.2 Cerberus check, run by the user on a test repo they own on github.com (not dayjs),
     with `HADES_GITHUB_WRITE_TOKEN` set: open a small pull request, `npm run cerberus-check --
     post <repo> <number>`, check the review on GitHub (one `COMMENT` review, Omens on their lines
     or in the body, no mention or issue link created), push one new commit, then `npm run
     cerberus-check -- stale <repo> <number>`
     - _Requirements: 24.2, 24.3_
-  - [ ] 17.3 Write `.kiro/specs/archive-cerberus/real-repo-check.md`: versions, the token
+  - [x] 17.3 Write `.kiro/specs/archive-cerberus/real-repo-check.md`: versions, the token
     variable used (never its value), each step's result, the before-and-after comparisons, the review
     link, and that the clone was deleted. Leave sections for the user's Kiro IDE and GitHub
     observations

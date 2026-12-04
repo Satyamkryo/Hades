@@ -1,7 +1,7 @@
 // Real-repo check for Cerberus (spec: archive-cerberus, task 14.2, requirements 24.2, 24.3).
 //
 //   npm run cerberus-check -- post <repo> <number>
-//   npm run cerberus-check -- stale <repo> <number>
+//   npm run cerberus-check -- stale <repo> <number> <judgmentId>
 //
 // Phase `post` runs on a pull request the user owns on github.com (not dayjs),
 // with `HADES_GITHUB_WRITE_TOKEN` set: it calls `judge` on the pull request,
@@ -9,8 +9,10 @@
 // one multi-line, one wider range that lands in the body when the diff
 // allows), `cerberus_preview`, `cerberus_post`, `cerberus_preview` again
 // (expecting `empty`) and `cerberus_post` with the old `previewId`
-// (expecting a refusal). Phase `stale` calls `cerberus_preview` after a new
-// commit was pushed and expects the staleness refusal. The script prints
+// (expecting a refusal). Phase `stale` takes the `judgmentId` from the post
+// phase and calls `cerberus_preview` with it after a new commit was pushed,
+// expecting the staleness refusal; it does NOT call `judge` again (a fresh
+// Judgment would have no verdict). The script prints
 // which token variable was used, never its value, and records a rate limit
 // without failing it. Back up ~/.hades first: this script saves briefs and
 // verdicts there, and it posts a real review.
@@ -219,6 +221,7 @@ async function postPhase(client: Client, repo: string, number: number): Promise<
   const comments = ((preview.data["review"] as Structured | undefined)?.["comments"] as unknown[] | undefined) ?? [];
   const bodyOmens = (preview.data["bodyOmens"] as unknown[] | undefined) ?? [];
   console.log(`Preview: ${comments.length} inline, ${bodyOmens.length} in the body.`);
+  console.log(`Judgment for the stale phase: ${judgmentId} (run: npm run cerberus-check -- stale <repo> <number> ${judgmentId})`);
 
   const posted = await call(client, "cerberus_post", "cerberus_post", { judgmentId, previewId, confirm: true });
   if (posted.isError) {
@@ -245,9 +248,9 @@ async function postPhase(client: Client, repo: string, number: number): Promise<
   }
 }
 
-async function stalePhase(client: Client, judgmentIdHolder: { judgmentId?: string }, repo: string, number: number): Promise<void> {
-  void judgmentIdHolder;
-  const { judgmentId } = await judgeAll(client, repo, number);
+async function stalePhase(client: Client, repo: string, number: number, judgmentId: string): Promise<void> {
+  void repo;
+  void number;
   const preview = await call(client, "cerberus_preview (stale)", "cerberus_preview", { judgmentId });
   if (!preview.isError) {
     fail("cerberus_preview should refuse a pull request with new commits since the Judgment");
@@ -259,9 +262,9 @@ async function stalePhase(client: Client, judgmentIdHolder: { judgmentId?: strin
 }
 
 async function main(): Promise<void> {
-  const [phase, repo, numberRaw] = process.argv.slice(2);
-  if ((phase !== "post" && phase !== "stale") || !repo || !numberRaw) {
-    throw new Error("usage: npm run cerberus-check -- post <repo> <number> | stale <repo> <number>");
+  const [phase, repo, numberRaw, judgmentIdRaw] = process.argv.slice(2);
+  if ((phase !== "post" && phase !== "stale") || !repo || !numberRaw || (phase === "stale" && !judgmentIdRaw)) {
+    throw new Error("usage: npm run cerberus-check -- post <repo> <number> | stale <repo> <number> <judgmentId>");
   }
   const number = Number(numberRaw);
   if (!Number.isInteger(number) || number < 1) throw new Error("<number> must be a positive integer");
@@ -275,7 +278,7 @@ async function main(): Promise<void> {
   try {
     await client.connect(transport);
     if (phase === "post") await postPhase(client, repo, number);
-    else await stalePhase(client, {}, repo, number);
+    else await stalePhase(client, repo, number, judgmentIdRaw as string);
   } catch (error) {
     fail(`the check stopped: ${error instanceof Error ? error.message : String(error)}`);
   } finally {
