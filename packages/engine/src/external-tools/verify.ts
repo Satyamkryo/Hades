@@ -1,3 +1,5 @@
+import { stat } from "node:fs/promises";
+import path from "node:path";
 import { MANIFESTS, type ManagedTool, type ToolManifest } from "./manifest.js";
 import { installedProgram, readMarker, versionDir } from "./install.js";
 import type { PlatformKey } from "./platform.js";
@@ -32,7 +34,7 @@ export async function checkInstalled(
   const key = `${opts.toolsDir}|${tool}|${manifest.version}`;
   const marker = await readMarker(dir);
   const program = installedProgram(opts.toolsDir, tool, manifest.version, asset);
-  const valid =
+  const markerOk =
     marker !== undefined &&
     marker.tool === tool &&
     marker.version === manifest.version &&
@@ -40,7 +42,16 @@ export async function checkInstalled(
     marker.asset === asset.file &&
     marker.assetSha256 === asset.sha256 &&
     (await sha256File(program).catch(() => undefined)) === marker.programSha256;
-  if (valid) {
+  if (markerOk) {
+    for (const name of asset.keep) {
+      try {
+        const st = await stat(path.join(dir, ...name.split(/[/\\]/)));
+        if (!st.isFile()) return { ok: false, reason: "the Managed copy failed its check and was removed" };
+      } catch {
+        return { ok: false, reason: "the Managed copy failed its check and was removed" };
+      }
+    }
+    // licenceFiles stay optional: missing licences do not fail the check.
     checked.add(key);
     return { ok: true, program };
   }

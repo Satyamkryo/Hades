@@ -245,6 +245,13 @@ export async function archiveWrite(
     throw new HadesConfigError("the preview is unknown or expired; call archive_preview again.");
   }
   const stored = loaded.preview.content;
+  // A tampered preview could name files outside the Archive: check every
+  // stored file path against ARCHIVE_FILES before any write.
+  for (const file of stored.files) {
+    if (ARCHIVE_FILES.every((f) => f.relPath !== file.path)) {
+      throw new HadesConfigError("the preview names a file Hades never writes; call archive_preview again.");
+    }
+  }
   const fresh = await readArchiveInputs(root, { hadesHome });
   fresh.builtAt = loaded.preview.builtAt;
   const rebuiltBuilt = await buildStoredFiles(root, hadesHome, fresh);

@@ -69,6 +69,14 @@ export interface PullComment {
   login: string;
 }
 
+/**
+ * A comment or review whose author is gone (`user: null`, e.g. a deleted
+ * account) maps to a login that can never match the token's own user, so its
+ * Markers are skipped instead of failing the read. Only when the token's own
+ * user is unknown does every author count.
+ */
+export const UNKNOWN_AUTHOR_LOGIN = "hades:unknown-author";
+
 const commentSchema = z
   .object({
     id: z.number(),
@@ -77,7 +85,7 @@ const commentSchema = z
     line: z.number().nullable().optional(),
     side: z.string().nullable().optional(),
     body: z.string().nullable(),
-    user: z.object({ login: z.string() }),
+    user: z.object({ login: z.string() }).nullable(),
   })
   .transform(
     (c): PullComment => ({
@@ -87,7 +95,7 @@ const commentSchema = z
       line: c.line ?? null,
       side: c.side ?? null,
       body: c.body ?? "",
-      login: c.user.login,
+      login: c.user?.login ?? UNKNOWN_AUTHOR_LOGIN,
     }),
   );
 
@@ -105,7 +113,7 @@ const reviewSchema = z
     id: z.number(),
     html_url: z.string(),
     body: z.string().nullable(),
-    user: z.object({ login: z.string() }),
+    user: z.object({ login: z.string() }).nullable(),
     state: z.string(),
     commit_id: z.string().nullable().optional(),
   })
@@ -114,7 +122,7 @@ const reviewSchema = z
       id: r.id,
       url: r.html_url,
       body: r.body ?? "",
-      login: r.user.login,
+      login: r.user?.login ?? UNKNOWN_AUTHOR_LOGIN,
       state: r.state,
       commitId: r.commit_id ?? null,
     }),

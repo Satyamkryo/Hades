@@ -1,4 +1,5 @@
 import { lstat, realpath } from "node:fs/promises";
+import type { Stats } from "node:fs";
 import path from "node:path";
 import { throwIfAborted } from "../abort.js";
 import { canonicalForComparison, isInside } from "../home/inside.js";
@@ -35,12 +36,16 @@ export interface SecretFileCheck {
  * 1. a link → `symlink`; missing → `secretFileNotInPlace`; larger than
  *    2 MiB → `tooLarge`; the real path of its parent folder outside the Repo
  *    root → `outsidePath`.
- * 2. Except for `uncommitted`: `git hash-object --path=<path> -- <absolute
- *    path>` in `withIndexCopy`, without `-w` (git computes the blob id
- *    without Hades reading the file, applying the clean and line-ending
- *    filters a commit would apply, so a CRLF checkout still matches its
- *    blob). The id must equal the New-side blob id, otherwise
- *    `secretFileNotInPlace`.
+ * 2. Except for `uncommitted`: only a regular file that is small enough and
+ *    stays inside the Repo is hashed at all (lstat, size and realpath checked
+ *    before git runs, then re-verified below when counting the skip);
+ *    `git hash-object --path=<path>` in `withIndexCopy`, without `-w` (git
+ *    computes the blob id without Hades reading the file; omitting `-w` or
+ *    copying the index alone does not prevent external clean-filter execution,
+ *    so files with a custom `filter` attribute are excluded first via
+ *    `git check-attr` and never hashed. Files without a custom filter only
+ *    apply built-in line-ending handling, so a CRLF checkout still matches its
+ *    blob. A mismatch fails closed as `secretFileNotInPlace`).
  *
  * The spike showed gitleaks ignores a `.gitleaks.toml` beside a single-file
  * target, so no scanner-config skip is needed here.
@@ -67,12 +72,47 @@ export async function checkSecretFiles(
   }
 
   const hashIds = new Map<string, string>();
+  const filteredOut = new Set<string>();
+  const root = canonicalForComparison(repo);
   if (!opts.uncommitted && checkable.length > 0) {
     await withIndexCopy(repo, async (indexFile) => {
       const indexOpts = indexFile === undefined ? {} : { indexFile };
       for (const candidate of checkable) {
         throwIfAborted(opts.signal);
         const abs = path.join(repo, ...candidate.path.split("/"));
+        // Never let git open the file: only a regular file that is small
+        // enough and stays inside the Repo is hashed at all (lstat, size and
+        // containment are re-verified below when counting the skip).
+        let pre: Stats;
+        try {
+          pre = await lstat(abs);
+        } catch {
+          continue;
+        }
+        if (pre.isSymbolicLink() || !pre.isFile()) continue;
+        if (pre.size > MAX_SECRET_BYTES) continue;
+        try {
+          if (!isInside(root, canonicalForComparison(await realpath(path.dirname(abs))))) continue;
+        } catch {
+          continue;
+        }
+        // Never execute external clean filters: exclude files with a custom
+        // `filter` attribute before hashing. `check-attr` only reads
+        // attributes, it never runs filters.
+        try {
+          const attr = await reviewGit(repo, ["check-attr", "filter", "--", candidate.path], {
+            ...indexOpts,
+            signal: opts.signal,
+          });
+          const value = attr.stdout.trim().split(":").pop()?.trim() ?? "";
+          if (value !== "" && value !== "unspecified" && value !== "unset") {
+            filteredOut.add(candidate.path);
+            continue;
+          }
+        } catch {
+          filteredOut.add(candidate.path);
+          continue;
+        }
         let out: string;
         try {
           const result = await reviewGit(
@@ -89,7 +129,6 @@ export async function checkSecretFiles(
     });
   }
 
-  const root = canonicalForComparison(repo);
   for (const candidate of checkable) {
     throwIfAborted(opts.signal);
     const abs = path.join(repo, ...candidate.path.split("/"));
@@ -120,6 +159,10 @@ export async function checkSecretFiles(
       continue;
     }
     if (!opts.uncommitted) {
+      if (filteredOut.has(candidate.path)) {
+        skip("secretFileNotInPlace");
+        continue;
+      }
       const blob = candidate.blob;
       const hashed = hashIds.get(candidate.path);
       if (blob === undefined || hashed === undefined || hashed !== blob) {

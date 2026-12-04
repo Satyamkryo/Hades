@@ -1,10 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { archivePreview, archiveWrite } from "../src/archive/archive.js";
 import { archiveAbsPath, readArchiveRecord, sha256Hex } from "../src/archive/files.js";
+import { buildPreview, savePreview } from "../src/confirm/preview-store.js";
 import { repoFolder } from "../src/home/layout.js";
 import { makeRepo, type TestRepo } from "./helpers/repo.js";
 
@@ -57,6 +59,32 @@ describe("archivePreview and archiveWrite", () => {
     if (again.empty) return;
     expect(again.files[0]!.action).toBe("unchanged");
     expect(again.files[0]!.editedSinceWrite).toBeUndefined();
+    expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
+  });
+
+  it("refuses a stored preview that names a file Hades never writes, writing nothing", async () => {
+    const r = makeRepo([
+      { message: "add app", files: { "src/app.js": "const a = 1;\n" } },
+      { message: "fix crash when a is null", files: { "src/app.js": "const a = 2;\n" } },
+    ]);
+    repos.push(r);
+    const hadesHome = mkdtempSync(path.join(os.tmpdir(), "hades-home-"));
+    homes.push(hadesHome);
+
+    const content = {
+      repo: r.dir,
+      head: r.shas[1] ?? null,
+      builtAt: new Date().toISOString(),
+      files: [{ path: "../evil.md", action: "create", content: "evil", diskHash: null }],
+    };
+    const stored = buildPreview(content, content.builtAt);
+    await savePreview(hadesHome, r.dir, stored);
+
+    await expect(archiveWrite(r.dir, stored.previewId, true, { hadesHome })).rejects.toThrow(
+      /never writes/,
+    );
+    expect(existsSync(archiveAbsPath(r.dir, "../evil.md"))).toBe(false);
+    expect(existsSync(archiveAbsPath(r.dir, ".kiro/steering/hades-archive.md"))).toBe(false);
     expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
   });
 });

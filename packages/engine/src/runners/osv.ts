@@ -59,6 +59,10 @@ export const OSV_SCAN_FILES = [
   "poetry.lock",
   "uv.lock",
   "pom.xml",
+  "gradle.lockfile",
+  "pubspec.lock",
+  "mix.lock",
+  "packages.lock.json",
 ] as const;
 
 /**
@@ -117,44 +121,81 @@ export function parseOsvOutput(jsonText: string, _opts: ParseOsvOpts = {}): Pars
   }
   const result = osvOutputSchema.safeParse(parsed);
   if (!result.success) {
+    // Per-package fallback: retain valid findings when a sibling has an
+    // invalid type (e.g. numeric `version`); count each rejected record.
+    if (typeof parsed === "object" && parsed !== null && Array.isArray((parsed as { results?: unknown }).results)) {
+      const findings: RawFinding[] = [];
+      let dropped = 0;
+      for (const entryRaw of (parsed as { results: unknown[] }).results) {
+        const rec = entryRaw as { source?: unknown; packages?: unknown };
+        const sourcePath =
+          typeof rec === "object" && rec !== null && typeof rec.source === "object" && rec.source !== null
+            ? (rec.source as { path?: unknown }).path
+            : undefined;
+        if (typeof sourcePath !== "string" || !Array.isArray(rec.packages)) {
+          dropped += 1;
+          continue;
+        }
+        for (const pkgRaw of rec.packages) {
+          const pkgResult = osvPackageSchema.safeParse(pkgRaw);
+          if (!pkgResult.success) {
+            dropped += 1;
+            continue;
+          }
+          dropped += appendOsvPackage(findings, sourcePath, pkgResult.data);
+        }
+      }
+      const warnings = dropped > 0 ? [`${dropped} osv record(s) did not parse and were dropped`] : [];
+      return { findings, dropped, warnings };
+    }
     return { findings: [], dropped: 1, warnings: ["osv output did not parse"] };
   }
   const findings: RawFinding[] = [];
   let dropped = 0;
   for (const entry of result.data.results ?? []) {
     for (const pkg of entry.packages) {
-      const byId = new Map<string, z.infer<typeof osvVulnerabilitySchema>>();
-      for (const vuln of pkg.vulnerabilities ?? []) byId.set(vuln.id, vuln);
-      for (const group of pkg.groups) {
-        const ruleId = group.ids[0];
-        if (ruleId === undefined) {
-          dropped += 1;
-          continue;
-        }
-        const groupIds = new Set([...group.ids, ...(group.aliases ?? [])]);
-        const groupVulns = [...groupIds]
-          .map((id) => byId.get(id))
-          .filter((v): v is NonNullable<typeof v> => v !== undefined);
-        const advisories = [...new Set([...group.ids, ...(group.aliases ?? [])])].slice(0, 20);
-        findings.push({
-          scanner: "osv",
-          ruleId,
-          message: firstSummary(groupVulns) ?? `${pkg.package.name} ${pkg.package.version} has a known vulnerability`,
-          file: entry.source.path,
-          lines: null,
-          severity: groupSeverity(group, groupVulns),
-          package: {
-            name: pkg.package.name,
-            ecosystem: pkg.package.ecosystem,
-            version: pkg.package.version,
-          },
-          advisories,
-          fixedVersions: fixedVersions(groupVulns, pkg.package.name, pkg.package.ecosystem),
-        });
-      }
+      dropped += appendOsvPackage(findings, entry.source.path, pkg);
     }
   }
   return { findings, dropped, warnings: [] };
+}
+
+function appendOsvPackage(
+  findings: RawFinding[],
+  sourcePath: string,
+  pkg: z.infer<typeof osvPackageSchema>,
+): number {
+  let dropped = 0;
+  const byId = new Map<string, z.infer<typeof osvVulnerabilitySchema>>();
+  for (const vuln of pkg.vulnerabilities ?? []) byId.set(vuln.id, vuln);
+  for (const group of pkg.groups) {
+    const ruleId = group.ids[0];
+    if (ruleId === undefined) {
+      dropped += 1;
+      continue;
+    }
+    const groupIds = new Set([...group.ids, ...(group.aliases ?? [])]);
+    const groupVulns = [...groupIds]
+      .map((id) => byId.get(id))
+      .filter((v): v is NonNullable<typeof v> => v !== undefined);
+    const advisories = [...new Set([...group.ids, ...(group.aliases ?? [])])].slice(0, 20);
+    findings.push({
+      scanner: "osv",
+      ruleId,
+      message: firstSummary(groupVulns) ?? `${pkg.package.name} ${pkg.package.version} has a known vulnerability`,
+      file: sourcePath,
+      lines: null,
+      severity: groupSeverity(group, groupVulns),
+      package: {
+        name: pkg.package.name,
+        ecosystem: pkg.package.ecosystem,
+        version: pkg.package.version,
+      },
+      advisories,
+      fixedVersions: fixedVersions(groupVulns, pkg.package.name, pkg.package.ecosystem),
+    });
+  }
+  return dropped;
 }
 
 function firstSummary(

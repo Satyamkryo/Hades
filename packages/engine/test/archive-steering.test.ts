@@ -95,6 +95,7 @@ describe("buildSteeringFile", () => {
         configFilesIgnored: { paths: [], more: 0 },
         findings: [
           {
+            id: "f1",
             scanner: "opengrep",
             ruleId: "hades.js.eval-input",
             severity: "ERROR",
@@ -102,8 +103,9 @@ describe("buildSteeringFile", () => {
             lines: [40, 40],
             message: "Call the frobnicate cleanup here",
           },
-          { scanner: "osv", ruleId: "GHSA-x", severity: "HIGH", file: "package-lock.json", message: "vuln" },
+          { id: "f2", scanner: "osv", ruleId: "GHSA-x", severity: "HIGH", file: "package-lock.json", lines: null, message: "vuln" },
           {
+            id: "f3",
             scanner: "gitleaks",
             ruleId: "generic-api-key",
             severity: null,

@@ -71,7 +71,7 @@ only). A **Cerberus review** is one pull request review posted from a verdict.
 
 ## Requirements
 
-- Node.js 20 or newer.
+- Node.js 20.3 or newer.
 - On Windows, use Node 24.23 or newer; older versions can print a harmless libuv assertion when a process exits.
 - `git` on your `PATH`.
 - Kiro CLI or Kiro IDE to run the server as an MCP server.
@@ -230,6 +230,11 @@ never commits, stages, or ignores anything. Kiro IDE and Kiro CLI V3 load the
 Steering file. The Hook file is not written yet: hooks are paused after the
 spike, so the Archive is the Steering file only for now and nothing warns on
 edit yet.
+
+Two known limitations: if the Steering file changes on disk between
+`archive_preview` and `archive_write`, the write is refused and the user
+previews again (edit race); `archive_remove` deletes the Archive files but
+does not restore an earlier version of them.
 
 ## Cerberus
 

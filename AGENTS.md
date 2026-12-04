@@ -278,8 +278,9 @@ THIRD_PARTY_LICENSES   every external tool Hades calls, with its license
 ## Safety rules (never break)
 
 - NEVER modify the user's real working tree, except for the Archive files on the
-  user's confirmation (`archive_write`, `archive_remove` with `confirm: true` and the
-  `previewId` from `archive_preview`). Summoning happens only in temp worktrees.
+  user's confirmation (`archive_write` with `confirm: true` and the
+  `previewId` from `archive_preview`; `archive_remove` with `confirm: true` only,
+  by design). Summoning happens only in temp worktrees.
   Generated tests and reports go to `~/.hades/`, never into the repo.
 - NEVER revert test files.
 - NEVER cite a commit SHA that doesn't exist.

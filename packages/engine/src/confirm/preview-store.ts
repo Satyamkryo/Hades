@@ -136,6 +136,11 @@ export async function loadPreview(
   if (!isStoredPreview(parsed) || parsed.previewId !== previewId) {
     return { status: "unknown", warning: `the Stored preview ${previewId} is not valid and was ignored` };
   }
+  // The filename already matched, but the content could have been edited in
+  // place: recompute the canonical hash and refuse a tampered preview.
+  if (previewIdForCanonical(canonicalJson(parsed.content)) !== parsed.previewId) {
+    return { status: "unknown", warning: `the Stored preview ${previewId} is not valid and was ignored` };
+  }
   const expires = Date.parse(parsed.expiresAt);
   if (!Number.isFinite(expires) || expires <= now) return { status: "expired" };
   return { status: "found", preview: parsed };

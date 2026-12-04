@@ -14,7 +14,7 @@ export {
 export type { WriteToken } from "./config.js";
 export { CERBERUS_TIMEOUT_MS, createCerberusClient } from "./client.js";
 export type { CerberusClientOptions, CerberusFailure, CerberusResult, CerberusRequestOptions } from "./client.js";
-export { readPull } from "./pull.js";
+export { readPull, UNKNOWN_AUTHOR_LOGIN } from "./pull.js";
 export type { PullComment, PullReads, PullReview } from "./pull.js";
 export { placeOmens } from "./place.js";
 export type { BodyOmen, PlaceOmen, PlacedComment } from "./place.js";

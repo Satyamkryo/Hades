@@ -89,4 +89,63 @@ describe("cerberus preview", () => {
       else process.env[GITHUB_WRITE_TOKEN] = saved;
     }
   });
+
+  it("a verdict with a summary and no new Omens is postable when no earlier review exists", async () => {
+    const saved = process.env[GITHUB_WRITE_TOKEN];
+    process.env[GITHUB_WRITE_TOKEN] = ["cerberus", "write", "token", "7f3a"].join("-");
+    try {
+      const r = makeRepo([{ message: "one", files: { "src/app.js": "x\n" } }]);
+      repos.push(r);
+      const hadesHome = mkdtempSync(path.join(tmpdir(), "hades-home-"));
+      homes.push(hadesHome);
+      const headSha = "a".repeat(40);
+      const baseSha = "b".repeat(40);
+      const brief = makeBrief(r.dir, [], {
+        target: { kind: "pr", baseSide: baseSha, newSide: headSha, pr: 7 },
+        input: { target: { kind: "pr", number: 7 } },
+        pr: {
+          number: 7,
+          url: "https://github.com/octo/lib/pull/7",
+          state: "open",
+          draft: false,
+          title: "t",
+          body: "",
+          base: { ref: "main", sha: baseSha },
+          head: { ref: "feature", sha: headSha },
+        },
+      });
+      const updated = await updateVerdict(hadesHome, brief, { now: Date.now() }, async () => ({
+        accepted: [],
+        summary: "walkthrough",
+        write: true,
+        value: null,
+      }));
+      expect(updated.saved).toBe(true);
+      const fake = createFakeGithubFetch({ pull: "open" });
+      try {
+        const preview = await cerberusPreview(brief.judgmentId, {
+          hadesHome,
+          env: process.env,
+          fetch: fake.fetch,
+          target: {
+            kind: "github",
+            host: "github.com",
+            baseUrl: FAKE_API_BASE,
+            webUrl: FAKE_WEB_BASE,
+            project: "octo/lib",
+          },
+        });
+        expect(preview.empty).toBe(false);
+        if (preview.empty) return;
+        expect(preview.review.comments).toEqual([]);
+        expect(preview.review.body).toContain("walkthrough");
+        expect(preview.bodyOmens).toEqual([]);
+      } finally {
+        fake.close();
+      }
+    } finally {
+      if (saved === undefined) delete process.env[GITHUB_WRITE_TOKEN];
+      else process.env[GITHUB_WRITE_TOKEN] = saved;
+    }
+  });
 });

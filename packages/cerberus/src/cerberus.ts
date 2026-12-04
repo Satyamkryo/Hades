@@ -257,15 +257,22 @@ export async function cerberusPreview(
   const allWarnings = [...warnings, ...deduped.warnings];
   const pullRef: CerberusPullRef = { number: pullRequest.number, url: pull.url, headSha: pullRequest.headSha };
   if (placed.length === 0 && body.length === 0) {
-    return {
-      empty: true,
-      reason: "the verdict is already on the pull request; nothing new to post",
-      pullRequest: pullRef,
-      tokenVariable,
-      skipped,
-      warnings: allWarnings,
-      ...(deduped.earlierUrl !== undefined ? { earlierUrl: deduped.earlierUrl } : {}),
-    };
+    // A verdict with a walkthrough summary and no new Omens is still
+    // postable when no earlier Cerberus review exists: the summary alone is
+    // worth posting. With an earlier review (or no summary either) there is
+    // nothing new to post.
+    const hasSummary = verdict.summary !== undefined && verdict.summary !== "";
+    if (!hasSummary || deduped.earlierUrl !== undefined) {
+      return {
+        empty: true,
+        reason: "the verdict is already on the pull request; nothing new to post",
+        pullRequest: pullRef,
+        tokenVariable,
+        skipped,
+        warnings: allWarnings,
+        ...(deduped.earlierUrl !== undefined ? { earlierUrl: deduped.earlierUrl } : {}),
+      };
+    }
   }
   const newById = new Map<string, StoredOmen>(
     [...placed.map((p) => p.omenId), ...body.map((b) => b.omenId)].flatMap((id) => {

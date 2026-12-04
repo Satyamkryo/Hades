@@ -1,9 +1,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { isPreviewId } from "../src/confirm/preview-id.js";
 import { buildPreview, loadPreview, savePreview } from "../src/confirm/preview-store.js";
+import { repoFolder } from "../src/home/layout.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -37,5 +39,24 @@ describe("confirm preview store", () => {
     // The same content rebuilt with the Stored preview's build time hashes the same.
     const reordered = { head: "abc123", repo, files: [{ content: "hello", action: "create", path: "src/a.ts" }] };
     expect(buildPreview(reordered, loaded.preview.builtAt).previewId).toBe(built.previewId);
+  });
+
+  it("a stored preview whose content was edited in place is refused", async () => {
+    const hadesHome = mkdtempSync(path.join(os.tmpdir(), "hades-home-"));
+    dirs.push(hadesHome);
+    const repo = mkdtempSync(path.join(os.tmpdir(), "hades-repo-"));
+    dirs.push(repo);
+
+    const built = buildPreview({ repo, secret: "original" });
+    await savePreview(hadesHome, repo, built);
+
+    // Tamper with the content but keep the filename and the previewId field.
+    const file = path.join(repoFolder(hadesHome, repo), "previews", `${built.previewId}.json`);
+    const raw = JSON.parse(readFileSync(file, "utf8")) as { content: { secret: string } };
+    raw.content = { ...raw.content, secret: "tampered" };
+    writeFileSync(file, JSON.stringify(raw));
+
+    const loaded = await loadPreview(hadesHome, repo, built.previewId);
+    expect(loaded.status).toBe("unknown");
   });
 });

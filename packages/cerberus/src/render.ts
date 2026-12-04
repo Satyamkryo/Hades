@@ -1,4 +1,5 @@
 import {
+  HadesConfigError,
   QUOTED_LABEL,
   agentPrompt,
   buildCommentMarker,
@@ -94,6 +95,11 @@ export function renderOmenComment(
  * Body Omens each with severity, title, file and lines and its reason, the
  * shown-never-applied line, the follow-up line when a review already exists,
  * and the review Marker last.
+ *
+ * The Body Omens list is never truncated: only the summary is cut to fit the
+ * character limit. When even the summary-less body does not fit, the preview
+ * is refused with a plain error. The Marker lists only the Omens actually
+ * shown, which is every Body Omen passed in.
  */
 export function renderReviewBody(
   judgmentId: string,
@@ -106,39 +112,66 @@ export function renderReviewBody(
   const red = redactorFor(redactor);
   const counts = { critical: 0, warning: 0, nitpick: 0 };
   for (const omen of omens) counts[omen.severity] += 1;
-  const lines: string[] = [];
-  lines.push("Hades Cerberus review");
-  lines.push("");
-  lines.push(QUOTED_LABEL);
-  if (summary !== undefined && summary !== "") {
-    lines.push(esc(red, summary));
-    lines.push("");
-  }
-  lines.push(
+  const fixed: string[] = [];
+  fixed.push("Hades Cerberus review");
+  fixed.push("");
+  fixed.push(QUOTED_LABEL);
+  const middle: string[] = [];
+  middle.push(
     `Omens in this review: critical ${counts.critical}, warning ${counts.warning}, nitpick ${counts.nitpick}.`,
   );
   if (bodyOmens.length > 0) {
-    lines.push("");
-    lines.push(`Body Omens (${bodyOmens.length}):`);
+    middle.push("");
+    middle.push(`Body Omens (${bodyOmens.length}):`);
     for (const entry of bodyOmens) {
       const omen = entry.omen;
-      lines.push(
+      middle.push(
         `- [${omen.severity}] ${esc(red, omen.title)} — ${esc(red, omen.file)} lines ${omen.lines[0]}-${omen.lines[1]}: ${esc(red, entry.reason)}`,
       );
     }
   }
-  lines.push("");
-  lines.push(SHOWN_LINE);
+  middle.push("");
+  middle.push(SHOWN_LINE);
   if (followUp !== undefined && followUp !== "") {
-    lines.push("");
-    lines.push(esc(red, followUp));
+    middle.push("");
+    middle.push(esc(red, followUp));
   }
   const marker = buildReviewMarker(
     judgmentId,
     bodyOmens.map((b) => b.omen.id),
   );
-  const body = cutToFit(lines.join("\n"), CERBERUS_BODY_MAX - marker.length - 1);
-  return `${body}\n${marker}`;
+  // Exact room for the summary: the joined fixed and middle text, the
+  // marker, every joining line break, and the blank line around the summary.
+  const fixedText = fixed.join("\n");
+  const middleText = middle.join("\n");
+  const summaryBudget =
+    CERBERUS_BODY_MAX - (fixedText.length + middleText.length + marker.length + fixed.length + middle.length + 2);
+  if (summaryBudget < 0) {
+    throw new HadesConfigError("the review body does not fit the character limit even without the summary; nothing was posted");
+  }
+  let summaryPart = "";
+  if (summary !== undefined && summary !== "") {
+    summaryPart = esc(red, summary);
+    if (summaryPart.length > summaryBudget) {
+      const note = "\n[summary truncated]";
+      const room = summaryBudget - note.length;
+      if (room < 0) {
+        // Not even the truncation note fits: drop the summary entirely.
+        summaryPart = "";
+      } else {
+        const head = summaryPart.slice(0, room);
+        const at = head.lastIndexOf("\n");
+        summaryPart = `${at > 0 ? head.slice(0, at) : head}${note}`;
+      }
+    }
+  }
+  const lines = [...fixed];
+  if (summaryPart !== "") {
+    lines.push(summaryPart);
+    lines.push("");
+  }
+  lines.push(...middle);
+  return `${lines.join("\n")}\n${marker}`;
 }
 
 export interface RenderedReview {

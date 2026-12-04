@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "workspaces": ["packages/*"],
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=20.3" },
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build -w @hades/engine && npm run build -w @hades/cerberus && npm run build -w @hades/mcp-server",
     "test": "npm run test --workspaces --if-present",
     "summon": "npm run summon -w @hades/engine --",
     "history-check": "npm run history-check -w @hades/engine --",

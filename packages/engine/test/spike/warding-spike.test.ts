@@ -202,7 +202,15 @@ async function runTool(
     const child = execFile(
       binary,
       args,
-      { cwd: opts.cwd, env: opts.env, windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
+      {
+        cwd: opts.cwd,
+        env: opts.env,
+        windowsHide: true,
+        maxBuffer: 64 * 1024 * 1024,
+        // POSIX: lead its own process group so killTree(-pid) ends the
+        // Scanner and its workers; Windows keeps the taskkill path.
+        ...(process.platform !== "win32" ? { detached: true } : {}),
+      },
       (error, out, err) => {
         stdout = String(out ?? "");
         stderr = String(err ?? "");
@@ -1814,9 +1822,12 @@ function stripSpikeRoot(text: string): string {
   return out;
 }
 
-/** Save sanitized Scanner output as a runner-test fixture (task 1.2). */
+/** Save sanitized Scanner output outside the repo checkout (task 1.2). */
 function saveRecorded(name: string, text: string): void {
-  const dir = path.resolve(import.meta.dirname, "..", "fixtures", "ward", "recorded");
+  // Outside the repository so spike cleanup/recording never touches fixture
+  // files; promote to fixtures/ward/recorded only via an explicit separate step.
+  const dest = process.env["HADES_SPIKE_RECORDED_DIR"]?.trim() !== "" ? process.env["HADES_SPIKE_RECORDED_DIR"]! : path.join(os.tmpdir(), "hades-spike-recorded");
+  const dir = path.resolve(dest);
   mkdirSync(dir, { recursive: true });
   const clean = stripSpikeRoot(text);
   const user = path.basename(os.homedir());

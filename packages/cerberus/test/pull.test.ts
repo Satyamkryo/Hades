@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { RemoteTarget } from "@hades/engine";
-import { createCerberusClient, GITHUB_WRITE_TOKEN, readPull, readWriteToken } from "../src/index.js";
+import { createCerberusClient, GITHUB_WRITE_TOKEN, readPull, readWriteToken, UNKNOWN_AUTHOR_LOGIN } from "../src/index.js";
 import { createFakeGithubFetch, FAKE_API_BASE, FAKE_WEB_BASE } from "./helpers/fake-github.js";
 
 describe("pull reads", () => {
@@ -48,6 +48,54 @@ describe("pull reads", () => {
       expect(result.data.reviews).toHaveLength(1);
       expect(result.data.login).toBe("hades-bot");
       expect(result.data.warnings).toEqual([]);
+    } finally {
+      fake.close();
+    }
+  });
+
+  it("maps a null comment or review author to a login that never matches the token user", async () => {
+    process.env[GITHUB_WRITE_TOKEN] = ["cerberus", "write", "token", "7f3a"].join("-");
+    const fake = createFakeGithubFetch({ pull: "open" });
+    try {
+      const nullUserFetch = (async (
+        input: Parameters<typeof fetch>[0],
+        init?: Parameters<typeof fetch>[1],
+      ): Promise<Response> => {
+        const response = await fake.fetch(input, init);
+        const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const url = new URL(raw);
+        if ((url.pathname.endsWith("/comments") || url.pathname.endsWith("/reviews")) && url.searchParams.get("page") === "1") {
+          const data = (await response.json()) as { user: unknown }[];
+          if (data.length > 0) data[0]!.user = null;
+          return new Response(JSON.stringify(data), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return response;
+      }) as typeof fetch;
+      const target: RemoteTarget = {
+        kind: "github",
+        host: "github.com",
+        baseUrl: FAKE_API_BASE,
+        webUrl: FAKE_WEB_BASE,
+        project: "octo/lib",
+      };
+      const picked = readWriteToken(target, process.env);
+      const client = createCerberusClient({
+        target,
+        name: "GitHub",
+        project: target.project,
+        token: picked.token,
+        tokenVariable: picked.variable,
+        fetch: nullUserFetch,
+      });
+      const result = await readPull(client, 7);
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.data.comments[0]!.login).toBe(UNKNOWN_AUTHOR_LOGIN);
+      expect(result.data.reviews[0]!.login).toBe(UNKNOWN_AUTHOR_LOGIN);
+      expect(UNKNOWN_AUTHOR_LOGIN).not.toBe(result.data.login);
     } finally {
       fake.close();
     }

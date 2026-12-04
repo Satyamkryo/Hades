@@ -1,4 +1,5 @@
 import type { SecretRedactor } from "../secrets/redact.js";
+import { maskLeadingEnv } from "./redact.js";
 import type { SummonEntry, UnderworldReport } from "./types.js";
 
 /**
@@ -18,8 +19,26 @@ export function redactUnderworldReport(
   const text = (value: string): string => redactor.text(value);
   const str = (value: unknown): value is string => typeof value === "string";
   const texts = (values: readonly string[]): string[] => values.map(text);
+  const cleanCommand = (value: string): string => redactor.text(maskLeadingEnv(value));
+  const rawOptions = (report as unknown as { options?: unknown }).options;
+  const cleanOpts =
+    rawOptions !== undefined && typeof rawOptions === "object" && rawOptions !== null
+      ? (() => {
+          const opts = rawOptions as { testCommand?: unknown; installCommand?: unknown };
+          return {
+            ...(rawOptions as object),
+            ...(opts.testCommand !== undefined && str(opts.testCommand)
+              ? { testCommand: cleanCommand(opts.testCommand) }
+              : {}),
+            ...(opts.installCommand !== undefined && str(opts.installCommand)
+              ? { installCommand: cleanCommand(opts.installCommand) }
+              : {}),
+          } as UnderworldReport["options"];
+        })()
+      : undefined;
   return {
     ...report,
+    ...(cleanOpts !== undefined ? { options: cleanOpts } : {}),
     warnings: Array.isArray(report.warnings) ? report.warnings.map((w) => (str(w) ? text(w) : w)) : report.warnings,
     entries: (report.entries ?? []).map((entry) => ({
       ...entry,
@@ -45,6 +64,14 @@ export function redactUnderworldReport(
               ...((entry.testContext as { fixDiff?: unknown }).fixDiff !== undefined &&
               str((entry.testContext as { fixDiff?: unknown }).fixDiff)
                 ? { fixDiff: text(entry.testContext.fixDiff) }
+                : {}),
+              ...((entry.testContext as { testCommand?: unknown }).testCommand !== undefined &&
+              str((entry.testContext as { testCommand?: unknown }).testCommand)
+                ? {
+                    testCommand: cleanCommand(
+                      (entry.testContext as { testCommand: string }).testCommand,
+                    ),
+                  }
                 : {}),
             },
           }

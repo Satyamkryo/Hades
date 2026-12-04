@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { canonicalRoot } from "../packages/engine/src/cache/repo-id.js";
+import { ARCHIVE_FILES } from "../packages/engine/src/archive/files.js";
 import { defaultHadesHome, repoFolder } from "../packages/engine/src/home/layout.js";
 import { compareSnapshots, takeSnapshot, type RepoSnapshot } from "./judgment-check-lib.js";
 
@@ -41,12 +42,24 @@ function fail(message: string): void {
   console.log(`FAIL: ${message}`);
 }
 
+/** Repo-location overrides that would redirect git away from `cwd`. */
+const GIT_REPO_ENV = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CONFIG"] as const;
+
+/** Env for git child processes and the server: ambient `GIT_*` repo overrides stripped. */
+function cleanGitEnv(base: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(base)) {
+    if (v !== undefined && !(GIT_REPO_ENV as readonly string[]).includes(k)) env[k] = v;
+  }
+  return env;
+}
+
 function git(repo: string, args: string[]): string {
   return execFileSync("git", args, {
     cwd: repo,
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
+    env: { ...cleanGitEnv(), GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
   });
 }
 
@@ -61,7 +74,7 @@ function killTree(pid: number): void {
 
 function envWithoutLlm(): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) {
+  for (const [k, v] of Object.entries(cleanGitEnv())) {
     if (v !== undefined && !k.startsWith("HADES_LLM_")) env[k] = v;
   }
   return env;
@@ -150,8 +163,10 @@ async function main(): Promise<void> {
       const clone = path.join(os.tmpdir(), `hades-archive-check-${randomBytes(4).toString("hex")}`);
       execFileSync("git", ["clone", "--no-hardlinks", "--quiet", dayjs, clone], {
         stdio: "inherit",
-        env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+        env: { ...cleanGitEnv(), GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
       });
+      // Baseline after the script's own clone: the comparison below must see
+      // exactly the Archive file plus its status change, nothing else.
       const recorded = takeSnapshot(clone);
       writeFileSync(recordPathFor(clone), serializeSnapshot(recorded));
 
@@ -172,7 +187,12 @@ async function main(): Promise<void> {
         } else {
           const after = takeSnapshot(clone);
           const cmp = compareSnapshots(recorded, after);
-          const archiveOnly = cmp.differences.every((d) => d.startsWith("worktree file added: .kiro/"));
+          const expectedAdded = ARCHIVE_FILES.map((f) => `worktree file added: ${f.relPath}`);
+          const expected = new Set(["git status changed", ...expectedAdded]);
+          const archiveOnly =
+            cmp.differences.length > 0 &&
+            cmp.differences.every((d) => expected.has(d)) &&
+            expectedAdded.every((d) => cmp.differences.includes(d));
           console.log(`\nClone: ${clone}`);
           console.log(`Record: ${recordPathFor(clone)}`);
           console.log(`Recorded HEAD: ${recorded.head}`);
@@ -221,18 +241,34 @@ async function main(): Promise<void> {
         git(clone, ["reset", "--hard", "--quiet", recorded.head]);
       }
 
+      // Re-baseline after the script's own git commands (commit, reset): the
+      // recorded index bytes and mtime predate them, but tracked state is back
+      // at the recorded HEAD, so only the Archive files still differ.
+      const postReset = takeSnapshot(clone);
+      if (postReset.head !== recorded.head) {
+        fail(`after reset the clone HEAD is ${postReset.head}, expected ${recorded.head}`);
+      }
+
       const removed = await call(client, "clone archive_remove", "archive_remove", { repo: clone, confirm: true });
       if (removed.isError) {
         fail(`archive_remove failed: ${removed.text}`);
       } else {
         const after = takeSnapshot(clone);
-        const cmp = compareSnapshots(recorded, after);
+        const cmp = compareSnapshots(postReset, after);
+        const expectedRemoved = [...postReset.worktree.keys()]
+          .filter((p) => ARCHIVE_FILES.some((f) => f.relPath === p))
+          .map((p) => `worktree file removed: ${p}`);
+        const expected = new Set(["git status changed", ...expectedRemoved]);
+        const unexpected = cmp.differences.filter((d) => !expected.has(d));
+        const missing = [...expected].filter((d) => !cmp.differences.includes(d));
         const line = cmp.differences.length === 0
           ? `UNCHANGED${cmp.allowed.length > 0 ? ` (allowed: ${cmp.allowed.join("; ")})` : ""}`
           : `CHANGED: ${cmp.differences.join("; ")}`;
         console.log(`\nClone: ${clone}`);
         console.log(`Comparison after remove: ${line}`);
-        if (cmp.differences.length > 0) fail(`after archive_remove the clone differs: ${cmp.differences.join("; ")}`);
+        if (unexpected.length > 0 || missing.length > 0) {
+          fail(`after archive_remove the clone differs outside the Archive files: ${cmp.differences.join("; ")}`);
+        }
       }
 
       if (path.dirname(clone) === os.tmpdir() && path.basename(clone).startsWith("hades-archive-check-")) {

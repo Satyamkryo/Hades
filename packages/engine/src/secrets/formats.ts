@@ -38,8 +38,8 @@ export const BEGIN_PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
 export const END_PRIVATE_KEY = /-----END [A-Z0-9 ]*PRIVATE KEY-----/;
 /**
  * A line of key material directly above a lone END line: a base64 body line of
- * 16+ characters or a PEM header such as `Proc-Type: 4,ENCRYPTED`.
+ * 4+ characters or a PEM header such as `Proc-Type: 4,ENCRYPTED`.
  * Test against the line without its trailing `\r`.
  */
 export const KEY_MATERIAL_LINE =
-  /^(?:[A-Za-z0-9+/=]{16,}|(?:Proc-Type|DEK-Info): .*)$/;
+  /^(?:[A-Za-z0-9+/=]{4,}|(?:Proc-Type|DEK-Info): .*)$/;

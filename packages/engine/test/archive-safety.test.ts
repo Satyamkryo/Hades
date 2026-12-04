@@ -74,8 +74,10 @@ async function makeFixture(secrets: FixtureSecrets = {}): Promise<{ r: TestRepo;
         configFilesIgnored: { paths: [], more: 0 },
         findings: [
           {
+            id: "f1",
             scanner: "opengrep",
             ruleId: "hades.js.eval-input",
+            severity: "ERROR",
             file: "src/app.js",
             lines: [1, 1],
             message: secrets.findingMessage,

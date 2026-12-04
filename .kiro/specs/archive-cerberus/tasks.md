@@ -301,9 +301,10 @@ realistic GitHub responses, and a test setup check fails any request to another 
 
 - [ ] 17. Real-repo checks
   - [ ] 17.1 Archive check, run by the user after backing up `~/.hades`: `npm run archive-check
-    -- write`; open the printed clone in Kiro IDE and send one prompt editing the printed Risky
-    file; record whether the hook warned, what Kiro showed and whether the agent told the user;
-    then `npm run archive-check -- finish <clone>`
+    -- write`; open the printed clone in Kiro IDE and confirm the Steering file loads with its
+    expected sections (Steering-file-only flow; the Hook file is not written yet, so the Kiro
+    IDE hook observation moves to the later Hook task); then
+    `npm run archive-check -- finish <clone>`
     - _Requirements: 24.1_
   - [ ] 17.2 Cerberus check, run by the user on a test repo they own on github.com (not dayjs),
     with `HADES_GITHUB_WRITE_TOKEN` set: open a small pull request, `npm run cerberus-check --
@@ -312,9 +313,9 @@ realistic GitHub responses, and a test setup check fails any request to another 
     cerberus-check -- stale <repo> <number>`
     - _Requirements: 24.2, 24.3_
   - [ ] 17.3 Write `.kiro/specs/archive-cerberus/real-repo-check.md`: versions, the token
-    variable used (never its value), each step's result, the before-and-after comparisons, the hook
-    observation, the review link, and that the clone was deleted. Leave sections for the user's
-    Kiro IDE and GitHub observations
+    variable used (never its value), each step's result, the before-and-after comparisons, the review
+    link, and that the clone was deleted. Leave sections for the user's Kiro IDE and GitHub
+    observations
     - _Requirements: 24.4_
 
 - [ ] 18. Optional features (built only after tasks 16 and 17)
@@ -416,7 +417,7 @@ flowchart TD
 
 - Subtasks marked `*` are optional and can be done later; they block nothing.
 - Always required: the safety tests in 5.3 and 11.3 (and the `fetch` guard in 8.1), and the
-  real-repo checks in task 17, including the Kiro IDE hook observation in 17.1.
+  real-repo checks in task 17.
 - Each core task has exactly one required test, its main success path; there are no optional
   edge-case test subtasks and no new property tests.
 - Full suites run only at the checkpoint, and the user runs them in PowerShell with Kiro closed.

@@ -67,6 +67,7 @@ describe("readArchiveInputs", () => {
 
     // A whole-repo Warding report: one Opengrep, one OSV and one gitleaks Finding.
     const opengrepFinding = {
+      id: "f1",
       scanner: "opengrep",
       ruleId: "hades.js.eval-input",
       severity: "ERROR",
@@ -75,13 +76,16 @@ describe("readArchiveInputs", () => {
       message: "eval",
     };
     const osvFinding = {
+      id: "f2",
       scanner: "osv",
       ruleId: "GHSA-x",
       severity: "HIGH",
       file: "package-lock.json",
+      lines: null,
       message: "vuln",
     };
     const gitleaksFinding = {
+      id: "f3",
       scanner: "gitleaks",
       ruleId: "generic-api-key",
       severity: null,

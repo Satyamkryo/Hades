@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -47,6 +47,18 @@ export function toolDir(toolsDir: string, tool: ManagedTool): string {
 
 function programName(asset: ToolAsset): string {
   return asset.program.split(/[/\\]/).pop()!;
+}
+
+async function keepFilesPresent(dir: string, asset: ToolAsset): Promise<boolean> {
+  for (const name of asset.keep) {
+    try {
+      const st = await stat(path.join(dir, ...name.split(/[/\\]/)));
+      if (!st.isFile()) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function installedProgram(toolsDir: string, tool: ManagedTool, version: string, asset: ToolAsset): string {
@@ -143,7 +155,7 @@ export async function installTool(
       if (markerMatches(existing, manifest, platform, asset)) {
         const program = installedProgram(opts.toolsDir, manifest.tool, manifest.version, asset);
         const digest = await sha256File(program).catch(() => undefined);
-        if (digest === existing.programSha256) {
+        if (digest === existing.programSha256 && (await keepFilesPresent(target, asset))) {
           return { ok: true, program, versionDir: target, cached: true };
         }
       }
@@ -178,6 +190,9 @@ export async function installTool(
     try {
       await mkdir(staging, { recursive: true });
       await unpack(part, { kind: asset.kind, program: asset.program, keep: asset.keep, licenceFiles: manifest.licenceFiles }, staging);
+      if (!(await keepFilesPresent(staging, asset))) {
+        throw new Error("the downloaded archive is missing a required file and was refused");
+      }
       const programInStaging = path.join(staging, ...asset.program.split(/[/\\]/));
       const digest = await sha256File(programInStaging);
       const marker: ToolMarker = {

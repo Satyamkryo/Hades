@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StoredOmen } from "@hades/engine";
 import { parseMarker } from "@hades/engine";
-import { renderCerberusReview } from "../src/index.js";
+import { CERBERUS_BODY_MAX, renderCerberusReview, renderReviewBody } from "../src/index.js";
 
 const JUDGMENT = "j-abcdef012345-0123456789abcdef";
 
@@ -82,5 +82,44 @@ describe("render review", () => {
     );
     expect(evil.comments[0]!.body).not.toContain("@team");
     expect(parseMarker(evil.comments[0]!.body.split("\n").at(-2) ?? "")).toBeNull();
+  });
+
+  it("never truncates the Body Omens list: only the summary is cut, and a body that still does not fit is refused", () => {
+    const omens = new Map<string, StoredOmen>([
+      ["o1", omen({ id: "o1", severity: "critical", title: "crash", explanation: "bad" })],
+    ]);
+    const longSummary = `first line\n${"s".repeat(CERBERUS_BODY_MAX)}`;
+    const rendered = renderReviewBody(
+      JUDGMENT,
+      [...omens.values()],
+      [{ omen: omens.get("o1")!, reason: "the lines are not in one GitHub hunk" }],
+      longSummary,
+    );
+    expect(rendered.length).toBeLessThanOrEqual(CERBERUS_BODY_MAX);
+    // Every Body Omen is still shown; only the summary was cut.
+    expect(rendered).toContain("- [critical] crash");
+    expect(rendered).toContain("[summary truncated]");
+    expect(rendered).not.toContain("s".repeat(100));
+    const reviewLast = rendered.split("\n").at(-1) ?? "";
+    expect(parseMarker(reviewLast)).toEqual({
+      kind: "cerberus-review",
+      judgmentId: JUDGMENT,
+      bodyOmens: ["o1"],
+    });
+
+    // A body that does not fit even without the summary is refused, not truncated.
+    const many = new Map<string, StoredOmen>();
+    for (let i = 0; i < 400; i += 1) {
+      const id = `o${i}`;
+      many.set(id, omen({ id, title: `very long omen title ${"t".repeat(300)}` }));
+    }
+    expect(() =>
+      renderReviewBody(
+        JUDGMENT,
+        [...many.values()],
+        [...many.values()].map((o) => ({ omen: o, reason: "the lines are not in one GitHub hunk" })),
+        undefined,
+      ),
+    ).toThrow(/character limit/);
   });
 });
