@@ -56,7 +56,12 @@ export async function readArchive(
       section = heading[1]!.trim();
       entries[section] = 0;
     } else if (section !== undefined && line.startsWith("- ")) {
-      entries[section]! += 1;
+      // Count real entries only: not "- No ... recorded.", not the gitleaks
+      // note, and "- and N more ..." adds N.
+      const item = line.trim();
+      const more = /^- and (\d+) more\b/.exec(item);
+      if (more !== null) entries[section]! += Number(more[1]);
+      else if (!/^- No .* recorded\.$/.test(item) && !item.startsWith("- gitleaks:")) entries[section]! += 1;
     }
   }
   let builtAt: string | undefined;

@@ -16,6 +16,8 @@ export function listRealHades(root: string = path.join(homedir(), ".hades")): Ma
       return;
     }
     for (const name of names.sort()) {
+      // The dashboard's browser owns this folder and writes to it while its window is open.
+      if (dir === root && name === "dashboard-profile") continue;
       const full = path.join(dir, name);
       try {
         const st = lstatSync(full);

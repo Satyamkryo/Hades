@@ -20,6 +20,63 @@
     return String(s);
   }
 
+  // Set an element's text but keep an icon <img> inside it (pills).
+  function setText(el, value) {
+    var text = value === undefined || value === null ? "" : String(value);
+    if (el.querySelector && el.querySelector("img")) {
+      Array.prototype.slice.call(el.childNodes).forEach(function (n) {
+        if (n.nodeType === 3) el.removeChild(n);
+      });
+      el.appendChild(document.createTextNode(text));
+    } else {
+      el.textContent = text;
+    }
+  }
+
+  // Icons come only from this fixed folder, by a fixed name.
+  function setIcon(el, name) {
+    if (el && /^[a-z-]+$/.test(name)) el.setAttribute("src", "/assets/icons/dashboard/" + name + ".png");
+  }
+
+  function toolIcon(tool) {
+    var map = {
+      judge: "judgment", judgment_report: "judgment", submit_omens: "omen",
+      ward: "warding", ward_report: "warding",
+      resurrect: "summon", summon: "summon", resurrection_report: "underworld",
+      rank_haunted: "haunted-file", ask_history: "history",
+      archive_preview: "archive", archive_write: "archive", archive_remove: "archive",
+      cerberus_preview: "cerberus", cerberus_post: "cerberus",
+      hades_guide: "info", hades_dashboard: "dashboard",
+    };
+    return map[tool] || "session";
+  }
+
+  // Colour a row of decorative cells by counts: groups = [[count, colour], ...].
+  function paintCells(container, groups, empty) {
+    if (!container) return;
+    var cells = Array.prototype.slice.call(container.children);
+    var n = cells.length;
+    var sum = groups.reduce(function (a, g) { return a + (g[0] || 0); }, 0);
+    var i = 0;
+    groups.forEach(function (g) {
+      var c = g[0] || 0;
+      var k = sum > n ? Math.max(c > 0 ? 1 : 0, Math.round((c * n) / sum)) : c;
+      for (var j = 0; j < k && i < n; j++, i++) cells[i].style.background = g[1];
+    });
+    for (; i < n; i++) cells[i].style.background = empty || "#2E3036";
+  }
+
+  function paintRing(svg, done, total) {
+    if (!svg) return;
+    var lines = svg.querySelectorAll("line");
+    var k = total > 0 ? Math.round((done / total) * lines.length) : 0;
+    for (var i = 0; i < lines.length; i++) lines[i].setAttribute("stroke", i < k ? "#FF5C8A" : "#3A3C43");
+  }
+
+  function sectionOf(name) {
+    return document.querySelector('[data-section="' + name + '"]');
+  }
+
   // GET JSON with the session cookie. Throws on any non-2xx status.
   function get(path) {
     return fetch(path, { credentials: "same-origin" }).then(function (res) {
@@ -41,7 +98,7 @@
       var name = el.getAttribute("data-h");
       if (Object.prototype.hasOwnProperty.call(values, name)) {
         var value = values[name];
-        el.textContent = value === undefined || value === null ? "" : esc(value);
+        setText(el, value === undefined || value === null ? "" : esc(value));
       }
     });
     $all(root, "[data-link]").forEach(function (el) {
@@ -68,14 +125,14 @@
     var template = container.querySelector('template[data-t="' + name + '"]');
     if (!template) return;
     $all(container, ":scope > :not(template)").forEach(function (child) {
-      container.removeChild(child);
+      if (child !== moreControl) container.removeChild(child);
     });
     var shown = items.slice(0, SHOW_FIRST);
     var rest = items.slice(SHOW_FIRST);
     shown.forEach(function (item) {
       var node = template.content.cloneNode(true);
       fillFn(node, item);
-      container.appendChild(node);
+      container.insertBefore(node, moreControl && moreControl.parentNode === container ? moreControl : null);
     });
     if (moreControl) {
       if (rest.length > 0) {
@@ -87,7 +144,7 @@
           rest.forEach(function (item) {
             var node = template.content.cloneNode(true);
             fillFn(node, item);
-            container.appendChild(node);
+            container.insertBefore(node, moreControl.parentNode === container ? moreControl : null);
           });
           moreControl.hidden = true;
         };
@@ -148,6 +205,7 @@
 
   function durOf(ms) {
     if (ms === undefined || ms === null) return "…";
+    if (ms < 10000) return (Math.round(ms / 100) / 10).toFixed(1) + "s";
     var s = Math.round(ms / 1000);
     if (s < 60) return s + "s";
     return Math.floor(s / 60) + "m " + (s % 60) + "s";
@@ -263,12 +321,45 @@
     return null;
   }
 
+  var SELECTED = "#34D399";
+
+  // The section label names the selected repo: "● dayjs · this repo".
+  function paintRepoLabel() {
+    var label = document.querySelector("[data-repo-label]");
+    if (!label) return;
+    var repo = null;
+    for (var i = 0; i < state.repos.length; i++) if (state.repos[i].id === state.repoId) repo = state.repos[i];
+    while (label.firstChild) label.removeChild(label.firstChild);
+    if (!repo) {
+      label.textContent = "This repo";
+      label.style.display = "";
+      return;
+    }
+    label.style.display = "flex";
+    label.style.alignItems = "center";
+    label.style.gap = "6px";
+    var dot = document.createElement("span");
+    dot.style.cssText = "width:7px;height:7px;border-radius:50%;background:" + SELECTED + ";flex:none";
+    var name = document.createElement("span");
+    name.textContent = repo.name;
+    name.style.cssText = "font-family:'JetBrains Mono',monospace;font-size:12.5px;font-weight:600;color:#EDEDEF;text-transform:none;letter-spacing:0";
+    var rest = document.createElement("span");
+    rest.textContent = "· this repo";
+    label.appendChild(dot);
+    label.appendChild(name);
+    label.appendChild(rest);
+  }
+
+  // Clicking a repo keeps you on the same kind of page.
+  function repoPageFor() {
+    return /^(live|judgment|underworld|archive)$/.test(state.page) ? state.page : "live";
+  }
+
   function paintSidebar() {
     $all(document, '[data-section="sidebar-repos"]').forEach(function (section) {
       var template = section.querySelector('template[data-t="sidebar-repo"]');
       if (!template) return;
-      $all(section, ":scope > a").forEach(function (link) {
-        if (!link.querySelector || link.tagName !== "A") return;
+      $all(section, ':scope > a[data-link="sb-link"]').forEach(function (link) {
         section.removeChild(link);
       });
       var shown = state.repos.slice(0, 5);
@@ -277,15 +368,30 @@
         fill(node, {
           "sb-name": repo.name,
           "sb-state": repo.live ? "live" : repo.lastSeen ? ageOf(repo.lastSeen) : "…",
-          "sb-link": "live.html?repo=" + repo.id,
+          "sb-link": repoPageFor() + ".html?repo=" + repo.id,
         });
+        var link = node.querySelector("a");
+        var dot = link ? link.querySelector("span") : null;
+        var nameEl = node.querySelector('[data-h="sb-name"]');
+        if (repo.id === state.repoId) {
+          if (link) {
+            link.style.background = SELECTED + "10";
+            link.setAttribute("aria-current", "true");
+          }
+          if (dot) dot.style.boxShadow = "0 0 0 3px " + SELECTED + "33";
+          if (nameEl) { nameEl.style.color = "#EDEDEF"; nameEl.style.fontWeight = "600"; }
+        } else if (nameEl) {
+          nameEl.style.color = "#9C9EA6";
+        }
         section.appendChild(node);
       });
     });
+    paintRepoLabel();
     // Keep the repo on the "This repo" links.
     if (state.repoId) {
-      $all(document, 'nav a[href$=".html"]').forEach(function (link) {
-        var href = link.getAttribute("href") || "";
+      $all(document, 'nav a[href$=".html"], nav a[href*=".html?repo="]').forEach(function (link) {
+        if (link.getAttribute("data-link") === "sb-link") return;
+        var href = (link.getAttribute("href") || "").split("?")[0];
         if (/^(live|judgment|underworld|archive|cerberus|phantom)\.html$/.test(href)) {
           link.setAttribute("href", href + "?repo=" + state.repoId);
         }
@@ -295,31 +401,53 @@
 
   function renderLive(live) {
     fill(document, { "session-pill": "Session " + live.session.number + " · since " + timeOf(live.session.startedAt) });
-    var awake = document.querySelector('[data-section="awake"]');
+    var awake = sectionOf("awake");
     var napping = document.querySelector('[data-state="napping"]');
+    var running = sectionOf("running");
+    var peeks = sectionOf("peeks");
     var current = live.running || (live.calls.length > 0 ? live.calls[0] : null);
-    var finished = !live.running && live.calls.length > 0;
-    if (current) {
-      hide(napping);
+    if (live.running) {
       show(awake);
-      var elapsed = current.endedAt ? current.durationMs : Date.now() - Date.parse(current.startedAt);
+      hide(napping);
       fill(document, {
-        "live-tool": toolTitle(current.tool).toLowerCase(),
-        "live-repo": (current.repo && current.repo.name) || "…",
-        "live-target": describeTarget(current),
-        "live-elapsed": durOf(elapsed) + " elapsed",
-        "run-title": toolTitle(current.tool) + (finished ? " finished" : " in progress"),
-        "run-sub": describeRun(current),
-        "run-progress": current.steps.length > 0 ? "step " + current.steps.length : "…",
+        "live-tool": live.running.tool,
+        "live-repo": (live.running.repo && live.running.repo.name) || "…",
+        "live-target": describeTarget(live.running),
+        "live-elapsed": durOf(Date.now() - Date.parse(live.running.startedAt)) + " elapsed",
       });
+    } else {
+      hide(awake);
+      show(napping);
+    }
+    if (current) {
+      show(running);
+      show(peeks);
+      var isRunning = !!live.running;
+      var done = current.steps.filter(function (st) { return st.state === "done"; }).length;
+      var total = isRunning ? current.steps.length + 1 : current.steps.length;
+      if (!isRunning) done = total;
+      setIcon(document.querySelector('[data-icon="run-icon"]'), toolIcon(current.tool));
+      fill(document, {
+        "run-title": toolTitle(current.tool) + (isRunning ? " in progress" : current.outcome === "ok" ? " finished" : current.outcome === "cancelled" ? " cancelled" : " failed"),
+        "run-sub": describeRun(current),
+        "run-progress": isRunning ? "step " + (done + 1) : current.outcome || "done",
+        "ring-count": done + "/" + total,
+      });
+      paintRing(document.querySelector("[data-ring]"), done, total);
       var stepsBox = document.querySelector('[data-list="steps"]');
       if (stepsBox) {
         var template = stepsBox.querySelector('template[data-t="step"]');
         $all(stepsBox, ":scope > :not(template)").forEach(function (child) { stepsBox.removeChild(child); });
         if (template) {
-          current.steps.forEach(function (s) {
+          var steps = current.steps.length > 0 ? current.steps : [{ step: isRunning ? "working" : "done", state: isRunning ? "current" : "done", fields: {} }];
+          steps.forEach(function (st) {
             var node = template.content.cloneNode(true);
-            fill(node, { "step-name": stepLabel(current.tool, s.step, s.fields), "step-time": s.durationMs !== undefined ? durOf(s.durationMs) : s.state === "current" ? "…" : "" });
+            var stepDone = st.state === "done" || !isRunning;
+            setIcon(node.querySelector('[data-icon="step-icon"]'), stepDone ? (current.outcome === "error" && st === steps[steps.length - 1] ? "error" : "success") : "loading");
+            fill(node, {
+              "step-name": stepLabel(current.tool, st.step, st.fields),
+              "step-time": st.durationMs !== undefined ? durOf(st.durationMs) : stepDone ? "" : "…",
+            });
             stepsBox.appendChild(node);
           });
         }
@@ -327,29 +455,38 @@
       var peeksBox = document.querySelector('[data-list="peeks"]');
       if (peeksBox) {
         var peekTemplate = peeksBox.querySelector('template[data-t="peek"]');
-        $all(peeksBox, ":scope > :not(template)").forEach(function (child) { peeksBox.removeChild(child); });
+        $all(peeksBox, ":scope > :not(template):not(p)").forEach(function (child) { peeksBox.removeChild(child); });
         if (peekTemplate) {
+          var note = peeksBox.querySelector(":scope > p");
           current.peeks.slice(-5).reverse().forEach(function (p) {
             var node = peekTemplate.content.cloneNode(true);
             fill(node, { "peek-what": p.what, "peek-kind": p.kind, "peek-tag": p.tag || "" });
-            peeksBox.appendChild(node);
+            if (!p.tag) hide(node.querySelector('[data-h="peek-tag"]'));
+            peeksBox.insertBefore(node, note);
           });
         }
       }
     } else {
-      hide(awake);
-      show(napping);
+      hide(running);
+      hide(peeks);
     }
+    var finishedCalls = live.calls;
+    var errors = finishedCalls.filter(function (c) { return c.outcome === "error"; }).length;
+    fill(document, {
+      "calls-sub": finishedCalls.length + " call" + (finishedCalls.length === 1 ? "" : "s") + (errors > 0 ? " · " + errors + " failed" : " · none failed"),
+      "whispers-sub": live.whispers.length + " warning" + (live.whispers.length === 1 ? "" : "s") + " this session",
+    });
     var callsBox = document.querySelector('[data-list="calls"]');
     if (callsBox) {
       var callTemplate = callsBox.querySelector('template[data-t="call"]');
       $all(callsBox, ":scope > :not(template)").forEach(function (child) { callsBox.removeChild(child); });
       if (callTemplate) {
-        live.calls.forEach(function (call) {
+        finishedCalls.forEach(function (call) {
           var node = callTemplate.content.cloneNode(true);
+          setIcon(node.querySelector('[data-icon="call-icon"]'), call.outcome === "error" ? "error" : toolIcon(call.tool));
           fill(node, {
-            "call-tool": toolTitle(call.tool),
-            "call-meta": timeOf(call.startedAt) + " · " + countsText(call.counts),
+            "call-tool": toolTitle(call.tool) + (call.repo ? " · " + call.repo.name : ""),
+            "call-meta": timeOf(call.startedAt) + " · " + (call.outcome === "ok" ? countsText(call.counts) : call.error || call.outcome || ""),
             "call-duration": durOf(call.durationMs),
           });
           callsBox.appendChild(node);
@@ -363,7 +500,13 @@
       if (whisperTemplate) {
         live.whispers.forEach(function (w) {
           var node = whisperTemplate.content.cloneNode(true);
-          fill(node, { "whisper-text": w.text, "whisper-fix": w.tool, "whisper-link": w.link || "live.html" });
+          fill(node, {
+            "whisper-text": w.text,
+            "whisper-fix": "from " + w.tool + " · " + timeOf(w.at),
+            "whisper-link": w.link || "live.html",
+            "whisper-link-text": w.link ? "Open the related screen" : "",
+          });
+          if (!w.link) hide(node.querySelector('[data-link="whisper-link"]'));
           whispersBox.appendChild(node);
         });
       }
@@ -372,15 +515,39 @@
 
   function describeTarget(call) {
     var inputs = call.inputs || {};
-    if (inputs.target) return String(inputs.target).slice(0, 64);
+    var sha = inputs.rev || inputs.to || inputs.from;
+    if (!sha) {
+      for (var i = 0; i < (call.peeks || []).length; i++) {
+        if (call.peeks[i].kind === "commit") { sha = call.peeks[i].what; break; }
+      }
+    }
     if (inputs.pr !== undefined) return "PR #" + inputs.pr;
-    if (inputs.rev || inputs.from || inputs.to) return String(inputs.rev || inputs.from || inputs.to).slice(0, 64);
-    return "…";
+    if (inputs.target) return String(inputs.target).slice(0, 32) + (sha ? " " + String(sha).slice(0, 12) : "");
+    if (sha) return String(sha).slice(0, 12);
+    return "whole repo";
   }
 
   function describeRun(call) {
+    var bits = [call.tool];
+    if (call.repo) bits.push(call.repo.name);
     var counts = countsText(call.counts);
-    return call.tool + " · " + counts;
+    if (counts !== "…") bits.push(counts);
+    if (call.durationMs !== undefined) bits.push(durOf(call.durationMs));
+    return bits.join(" · ");
+  }
+
+  function renderStatus(live) {
+    if (live.running) {
+      fill(document, {
+        "status-title": "Hades is awake.",
+        "status-text": "Kiro called " + live.running.tool + (live.running.repo ? " on " + live.running.repo.name : "") + ".",
+      });
+    } else {
+      fill(document, {
+        "status-title": "Hades is napping.",
+        "status-text": "No tool is running. Ask Kiro to run a Judgment and we’ll rise.",
+      });
+    }
   }
 
   function renderHome(home) {
@@ -415,9 +582,16 @@
         });
       }
     }
-    var gallery = document.querySelector('[data-section="state-gallery"]');
+    var gallery = sectionOf("state-gallery");
     if (home.repos.length === 0) {
       showOnly(["empty-repos"]);
+      if (gallery) {
+        show(gallery);
+        Array.prototype.slice.call(gallery.children).forEach(function (child) {
+          var keep = child.getAttribute("data-state") === "empty-repos" || child.querySelector('[data-state="empty-repos"]');
+          if (!keep) hide(child);
+        });
+      }
     } else if (gallery) {
       hide(gallery);
     }
@@ -428,14 +602,21 @@
   function renderJudgment(data) {
     if (!data.found) {
       showOnly(["empty-judgment"]);
+      hide(sectionOf("judge-filters"));
+      hide(sectionOf("judge-body"));
+      fill(document, { "judge-meta": "", "judge-title": "Judgment & Omens", "judge-sub": "No verdict for this repo yet." });
       return;
     }
-    var target = data.target.kind === "pr" && data.pr !== undefined ? "pull request #" + data.pr
+    showOnly([]);
+    show(sectionOf("judge-filters"));
+    show(sectionOf("judge-body"));
+    var prNumber = data.target.pr !== undefined ? data.target.pr : data.pr;
+    var target = data.target.kind === "pr" && prNumber !== undefined ? "pull request #" + prNumber
       : data.target.kind + (data.target.sha ? " " + data.target.sha : "");
     fill(document, {
       "judge-meta": data.repo.name + " · " + target + " · judged " + timeOf(data.judgedAt),
       "judge-title": "Judgment has been passed",
-      "judge-sub": data.omens.length + " Omens · critical " + data.counts.critical + " · warning " + data.counts.warning + " · nitpick " + data.counts.nitpick,
+      "judge-sub": data.omens.length + (data.omens.length === 1 ? " Omen" : " Omens") + " · critical " + data.counts.critical + " · warning " + data.counts.warning + " · nitpick " + data.counts.nitpick,
       "judge-summary": data.summary || "",
       "omen-total": String(data.omens.length),
       "filter-all": "All " + data.omens.length,
@@ -447,6 +628,8 @@
       "tally-nitpick": String(data.counts.nitpick),
     });
     if (data.summary) clamp(document.querySelector('[data-h="judge-summary"]'));
+    else hide(document.querySelector('[data-h="judge-summary"]'));
+    paintCells(document.querySelector('[data-section="summary"] [data-cells]'), [[data.counts.critical, "#F43F5E"], [data.counts.warning, "#FB923C"], [data.counts.nitpick, "#38BDF8"]]);
     var stale = document.querySelector('[data-state="stale"]');
     if (stale) stale.hidden = data.headMatches;
     var box = document.querySelector('[data-list="omens"]');
@@ -475,6 +658,8 @@
           "omen-prompt": omen.agentPrompt,
           "omen-finding": omen.finding ? omen.finding.id + " " + omen.finding.scanner : "",
         });
+        setIcon(node.querySelector("img"), omen.severity === "critical" ? "critical" : omen.severity === "warning" ? "warning" : "nitpick");
+        paintSeverity(node, omen.severity);
         toggleFlag(node, "escaped", omen.escapedSoul);
         toggleFlag(node, "finding", !!omen.finding);
         toggleFlag(node, "prompt", true);
@@ -498,7 +683,9 @@
                 "omen-prompt": omen.agentPrompt,
                 "omen-finding": omen.finding ? omen.finding.id + " " + omen.finding.scanner : "",
               });
-              toggleFlag(node, "escaped", omen.escapedSoul);
+              setIcon(node.querySelector("img"), omen.severity === "critical" ? "critical" : omen.severity === "warning" ? "warning" : "nitpick");
+        paintSeverity(node, omen.severity);
+        toggleFlag(node, "escaped", omen.escapedSoul);
               toggleFlag(node, "finding", !!omen.finding);
               toggleFlag(node, "prompt", true);
               clamp(node.querySelector('[data-h="omen-body"]'));
@@ -530,6 +717,7 @@
           data.haunted.forEach(function (h) {
             var node = hauntedTemplate.content.cloneNode(true);
             fill(node, { "haunted-path": h.path, "haunted-score": String(h.score) });
+            paintCells(node.querySelector("[data-cells]"), [[h.fixes, "#FF5C8A"], [h.reverts, "#FB923C"]], "#3A3C43");
             hauntedBox.appendChild(node);
           });
         }
@@ -544,6 +732,20 @@
     return ("Echo · " + quote + source).slice(0, 500);
   }
 
+  var SEVERITY_COLOR = { critical: "#F43F5E", warning: "#FB923C", nitpick: "#38BDF8" };
+
+  // Card border and tag in the severity's own icon colour.
+  function paintSeverity(node, severity) {
+    var c = SEVERITY_COLOR[severity] || "#9C9EA6";
+    var card = node.querySelector("section");
+    if (card) card.style.borderColor = c + "66";
+    var tag = node.querySelector('[data-h="omen-severity"], [data-h="landed-severity"]');
+    if (tag) {
+      tag.style.color = c;
+      tag.style.background = c + "1F";
+    }
+  }
+
   function toggleFlag(root, name, on) {
     var el = root.querySelector ? root.querySelector('[data-flag="' + name + '"]') : null;
     if (el) el.hidden = !on;
@@ -551,21 +753,28 @@
 
   function renderUnderworld(data) {
     var summoning = data.summoning;
+    var states = [];
+    fill(document, { "uw-title": "The Underworld" });
     if (!summoning.found) {
-      showOnly(["empty-underworld"]);
+      states.push("empty-underworld");
+      hide(sectionOf("uw-body"));
+      fill(document, { "uw-meta": "", "uw-sub": "No Summoning for this repo yet." });
     } else {
+      show(sectionOf("uw-body"));
       fill(document, {
-        "uw-meta": "Summoning " + timeOf(summoning.at) + " · last " + summoning.summoned + " bug fixes",
-        "uw-sub": "We dug up " + summoning.summoned + " old bugs. " + summoning.escaped + " walked right past.",
+        "uw-meta": "Summoning " + timeOf(summoning.at) + " · " + ageOf(summoning.at),
+        "uw-sub": "We dug up " + summoning.summoned + " old bug" + (summoning.summoned === 1 ? "" : "s") + ". " + summoning.escaped + " walked right past your tests.",
         "uw-summoned": String(summoning.summoned),
         "uw-escaped": String(summoning.escaped),
         "uw-buried": String(summoning.buried),
         "uw-lost": String(summoning.lost),
       });
+      paintCells(document.querySelector('[data-section="uw-body"] [data-cells]'), [[summoning.escaped, "#F43F5E"], [summoning.buried, "#34D399"], [summoning.lost, "#A78BFA"]]);
       var soulsBox = document.querySelector('[data-list="souls"]');
       if (soulsBox) {
         var template = soulsBox.querySelector('template[data-t="soul"]');
-        $all(soulsBox, ":scope > :not(template)").forEach(function (child) { soulsBox.removeChild(child); });
+        $all(soulsBox, ":scope > :not(template):not(p)").forEach(function (child) { soulsBox.removeChild(child); });
+        var note = soulsBox.querySelector(":scope > p");
         if (template) {
           summoning.souls.forEach(function (soul) {
             var node = template.content.cloneNode(true);
@@ -573,62 +782,71 @@
               "soul-subject": soul.subject,
               "soul-sha": soul.sha,
               "soul-files": soul.files.join(", "),
-              "soul-test": soul.suggestedTest ? "Suggested test: " + soul.suggestedTest : "",
+              "soul-test": soul.suggestedTest || "",
             });
             toggleFlag(node, "soul-test", !!soul.suggestedTest);
-            soulsBox.appendChild(node);
+            soulsBox.insertBefore(node, note);
           });
         }
+        if (note) note.hidden = summoning.souls.length === 0;
       }
     }
     var warding = data.warding;
-    var wardSection = document.querySelector('[data-section="warding"]');
+    show(sectionOf("warding"));
+    var wardBody = sectionOf("ward-body");
     if (!warding.found) {
-      if (wardSection) hide(wardSection);
-      show(document.querySelector('[data-state="empty-warding"]'));
+      states.push("empty-warding");
+      hide(wardBody);
+      fill(document, { "ward-title": "Warding", "ward-meta": "No scan for this repo yet.", "ward-total": "0" });
     } else {
+      show(wardBody);
       var scope = warding.scope === "repo" ? "Whole repo" : "Changed files of Judgment " + (warding.judgmentSha || "");
+      var total = Object.keys(warding.counts).reduce(function (n, k) { return n + warding.counts[k]; }, 0);
       fill(document, {
         "ward-title": "Warding",
-        "ward-meta": scope + " · " + timeOf(warding.at),
-        "ward-total": String(Object.keys(warding.counts).reduce(function (n, k) { return n + warding.counts[k]; }, 0)),
-        "ward-counts": Object.keys(warding.counts).map(function (k) { return k + " " + warding.counts[k]; }).join(" · "),
+        "ward-meta": scope + " · " + timeOf(warding.at) + " · " + ageOf(warding.at),
+        "ward-total": String(total),
+        "ward-counts": total === 0 ? "No findings" : Object.keys(warding.counts).map(function (k) { return k + " " + warding.counts[k]; }).join(" · "),
       });
-      var scannersBox = document.querySelector('[data-list="scanners"]');
-      if (scannersBox) {
-        var scannerTemplate = scannersBox.querySelector('template[data-t="scanner"]');
-        $all(scannersBox, ":scope > :not(template)").forEach(function (child) { scannersBox.removeChild(child); });
-        if (scannerTemplate) {
-          warding.scanners.forEach(function (s) {
-            var node = scannerTemplate.content.cloneNode(true);
-            fill(node, { "scanner-name": s.scanner, "scanner-status": s.status + (s.durationMs !== undefined ? " · " + durOf(s.durationMs) : "") });
-            scannersBox.appendChild(node);
-          });
-        }
-      }
-      var findingsBox = document.querySelector('[data-list="findings"]');
-      if (findingsBox) {
-        var findingTemplate = findingsBox.querySelector('template[data-t="finding"]');
-        $all(findingsBox, ":scope > :not(template)").forEach(function (child) { findingsBox.removeChild(child); });
-        if (findingTemplate) {
-          warding.findings.forEach(function (f) {
-            var node = findingTemplate.content.cloneNode(true);
-            fill(node, {
-              "finding-title": f.title,
-              "finding-meta": f.id + " " + f.scanner + (f.severity ? " " + f.severity : "") + (f.path ? " " + f.path + (f.line !== undefined ? ":" + f.line : "") : f.package ? " " + f.package + " " + (f.version || "") : ""),
-            });
-            findingsBox.appendChild(node);
-          });
-        }
-      }
+      var hi = 0, mid = 0, lo = 0;
+      Object.keys(warding.counts).forEach(function (k) {
+        var key = k.toLowerCase();
+        if (key === "critical" || key === "high" || key === "error") hi += warding.counts[k];
+        else if (key === "medium" || key === "warning" || key === "moderate") mid += warding.counts[k];
+        else lo += warding.counts[k];
+      });
+      [["hi", hi], ["mid", mid], ["lo", lo]].forEach(function (pair) {
+        var bar = document.querySelector('[data-bar="' + pair[0] + '"]');
+        if (!bar) return;
+        bar.style.flex = String(pair[1]);
+        bar.hidden = pair[1] === 0;
+      });
+      list(document.querySelector('[data-list="scanners"]'), "scanner", warding.scanners, function (node, sc) {
+        fill(node, { "scanner-name": sc.scanner, "scanner-status": sc.status + (sc.durationMs !== undefined ? " · " + durOf(sc.durationMs) : "") });
+      });
+      list(document.querySelector('[data-list="findings"]'), "finding", warding.findings, function (node, f) {
+        var where = f.path ? f.path + (f.line !== undefined ? ":" + f.line : "") : f.package ? f.package + " " + (f.version || "") + (f.fixedIn ? " → fixed in " + f.fixedIn : "") : "";
+        fill(node, {
+          "finding-title": f.title,
+          "finding-id": f.id,
+          "finding-meta": [f.scanner, f.severity, where].filter(function (x) { return x; }).join(" · "),
+        });
+      }, document.querySelector('[data-action="more-findings"]'));
     }
+    showOnly(states);
   }
 
   function renderArchive(data) {
     if (!data.found) {
       showOnly(["empty-archive"]);
+      hide(sectionOf("archive-body"));
+      hide(sectionOf("archive-read"));
+      fill(document, { "archive-meta": "" });
       return;
     }
+    showOnly([]);
+    show(sectionOf("archive-body"));
+    show(sectionOf("archive-read"));
     var facts = Object.keys(data.entries).reduce(function (n, k) { return n + data.entries[k]; }, 0);
     var values = {
       "archive-meta": data.path,
@@ -636,7 +854,9 @@
       "archive-path": data.path,
       "archive-size": data.bytes > 1024 ? (data.bytes / 1024).toFixed(1) + " KB" : data.bytes + " B",
       "archive-badge": data.matchesRecord ? "matches record" : "changed since record",
-      "archive-built": (data.builtAt ? "Built " + data.builtAt : "") + (data.head ? " from HEAD " + data.head : ""),
+      "archive-built": (data.builtAt ? data.builtAt : "…") + (data.head ? " · HEAD " + data.head : ""),
+      "archive-written": data.builtAt ? "built " + data.builtAt : "",
+      "archive-head": data.head ? "HEAD " + data.head : "",
       "archive-match": data.matchesRecord ? "Still matches the hash Hades recorded when it wrote it." : "Differs from the recorded hash.",
       "archive-text": data.text,
       "archive-haunted": pickEntry(data.entries, ["Most haunted", "Haunted"]),
@@ -645,6 +865,10 @@
       "archive-findings": pickEntry(data.entries, ["Open Warding", "Warding"]),
     };
     fill(document, values);
+    paintCells(document.querySelector('[data-section="archive-body"] [data-cells]'), [
+      [Number(values["archive-haunted"]), "#FB923C"], [Number(values["archive-escaped"]), "#F43F5E"],
+      [Number(values["archive-themes"]), "#FACC15"], [Number(values["archive-findings"]), "#38BDF8"],
+    ]);
   }
 
   function pickEntry(entries, prefixes) {
@@ -659,8 +883,11 @@
   }
 
   function renderCerberus(data) {
-    var reviewSection = document.querySelector('[data-section="cerb-review"]');
+    var reviewSection = sectionOf("cerb-body");
+    showOnly([]);
     if (data.posted) {
+      show(reviewSection);
+      show(sectionOf("cerb-pills"));
       var posted = data.posted;
       fill(document, {
         "cerb-meta": "pull request #" + posted.pr,
@@ -686,14 +913,18 @@
               "landed-path": omen.path ? omen.path + (omen.lines ? " · " + omen.lines : "") : "body",
               "landed-side": omen.side,
             });
+            paintSeverity(node, omen.severity);
             landedBox.appendChild(node);
           });
         }
       }
       var link = document.querySelector('[data-link="cerb-link"]');
-      if (link && !posted.reviewUrl) hide(link);
-    } else if (reviewSection) {
+      if (link) link.hidden = !posted.reviewUrl;
+      paintCells(document.querySelector('[data-section="cerb-review"] [data-cells]'), [[posted.inline, "#34D399"], [posted.inBody, "#FACC15"], [posted.skipped, "#9C9EA6"]]);
+    } else {
       hide(reviewSection);
+      hide(sectionOf("cerb-pills"));
+      fill(document, { "cerb-meta": "" });
     }
     var refusalCard = document.querySelector('[data-state="refusal"]');
     if (data.refusal) {
@@ -743,14 +974,16 @@
       state.reload = function () {
         return get("/api/live").then(function (live) {
           state.repoId = null;
+          renderStatus(live);
           return loadShared().then(function (home) { renderHome(home); });
         });
       };
-      get("/api/live").then(function () {
+      get("/api/live").then(function (live) {
+        renderStatus(live);
         return loadShared();
       }).then(function (home) {
+        showOnly([]);
         renderHome(home);
-        show(document.querySelector('[data-section="state-gallery"]'));
       }, fail);
       watchStream();
       return;
@@ -759,10 +992,29 @@
       state.reload = function () {
         return get("/api/live").then(function (live) { renderLive(live); });
       };
+      var lastLive = null;
+      state.reload = function () {
+        return get("/api/live").then(function (live) {
+          lastLive = live;
+          renderLive(live);
+          state.repoId = pickRepo(live);
+          paintSidebar();
+        });
+      };
       get("/api/live").then(function (live) {
+        lastLive = live;
         showOnly([]);
         renderLive(live);
+        return loadShared().then(function () {
+          state.repoId = pickRepo(live);
+          paintSidebar();
+        });
       }, fail);
+      setInterval(function () {
+        if (lastLive && lastLive.running) {
+          fill(document, { "live-elapsed": durOf(Date.now() - Date.parse(lastLive.running.startedAt)) + " elapsed" });
+        }
+      }, 1000);
       watchStream();
       return;
     }
@@ -813,7 +1065,7 @@
       state.streamOk = false;
       return;
     }
-    source.onmessage = function (event) {
+    source.addEventListener("activity", function (event) {
       var parsed;
       try {
         parsed = JSON.parse(event.data);
@@ -825,7 +1077,10 @@
       } else if (parsed.kind === "tool-end" && RESULT_TOOLS[parsed.tool]) {
         if (state.reload) state.reload().catch(function () { /* keep the old data */ });
       }
-    };
+      if (parsed.kind === "tool-start" || parsed.kind === "tool-end") {
+        loadShared().catch(function () { /* sidebar keeps its old list */ });
+      }
+    });
     source.onerror = function () {
       get("/api/session").then(function () {
         state.streamOk = true;

@@ -10,6 +10,13 @@ import type { ActivityInput } from "./events.js";
 const isSecretFile = makeSecretFileMatcher();
 const TEXT_MAX = 300;
 
+/** Absolute paths (temp folders, the user's home) never reach the Activity log. */
+function scrubPaths(text: string): string {
+  return text
+    .replace(/[A-Za-z]:[\\/][^\s"'`),;]*/g, "<path>")
+    .replace(/(^|[\s"'`(])\/(?:Users|home|tmp|var|private)\/[^\s"'`),;]*/g, "$1<path>");
+}
+
 function cut(text: string, max = TEXT_MAX): string {
   return text.length > max ? text.slice(0, max) : text;
 }
@@ -204,7 +211,7 @@ export class Recorder implements CallRecorder {
       }
       const warnings = readWarnings(data);
       for (const text of warnings) {
-        this.activity.emit({ kind: "warning", callId: this.callId, text: cut(text) });
+        this.activity.emit({ kind: "warning", callId: this.callId, text: cut(scrubPaths(text)) });
       }
       this.activity.emit({
         kind: "tool-end",
