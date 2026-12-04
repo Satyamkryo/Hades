@@ -1,12 +1,18 @@
 # Hades
 
-Hades is an underworld-themed code review and testing suite: Judgment reviews
-code with cited history, Summoning proves which old bugs the current tests would
-miss, Warding scans code with security scanners, the Archive writes a steering
-file of the repo's bug history, and Cerberus posts a verdict to a pull request
-as a review. Phantom will cover UI tests.
-Built today are Judgment, Summoning, Warding, the Archive, Cerberus and the
-dashboard.
+**A code reviewer that lives in Kiro. Kiro thinks, Hades digs.**
+
+Hades is an underworld-themed code review and testing suite, running as an MCP
+server inside Kiro IDE and Kiro CLI. Judgment reviews code with cited history,
+Summoning proves which old bugs the current tests would miss, Warding scans code
+with security scanners, the Archive writes a steering file of the repo's bug
+history, and Cerberus posts a verdict to a pull request as a review. A live
+dashboard shows every step as it happens. Phantom will cover UI tests.
+
+Built: Judgment, Summoning, Warding, the Archive, Cerberus and the dashboard.
+
+![The Hades dashboard during a Judgment](assets/screenshots/dashboard-live.png)
+
 Judgment reads the diff of a change plus the history of each changed file, and
 checks findings written against that evidence. Summoning reads a repo's git
 history, finds past bug fixes, and replays each fix in a temporary copy running
@@ -45,6 +51,18 @@ your global Kiro config `~\.kiro\settings\mcp.json` (the old file is kept as
 On macOS or Linux, or to set things up by hand, follow
 [Build](#build) and [Register in Kiro](#register-in-kiro) below; both ways give
 the same result.
+
+## Try it in Kiro
+
+Open any git repo in Kiro and ask:
+
+- `Use the Hades judge tool on this repo with target commit HEAD, then review it and submit your Omens.`
+- `Use the Hades ward tool on this repo.`
+- `Use the Hades resurrect tool on this repo with limit 2.`
+- `Use archive_preview on this repo, then archive_write with that previewId.`
+- `Use the hades_dashboard tool.`
+
+The dashboard window also opens on its own the first time Kiro calls a Hades tool.
 
 ## Safety promises
 
@@ -370,7 +388,8 @@ values there too.
 
 ## Environment variables (all optional)
 
-Hades needs no environment variables to run. These change what it can do:
+Hades needs no environment variables to run, and the install script sets none.
+Skip this section unless you want one of the extras below. Each one is opt-in:
 
 | Variable | Effect |
 | --- | --- |
@@ -393,18 +412,24 @@ variables and each is only ever sent to its own host. A repo on an unknown host,
 no remote, is read from git alone.
 
 Request budget: `ask_history` makes at most 30 host requests per question without the
-host''s own token, and at most 100 with it. Answers are cached, so repeat questions cost
+host's own token, and at most 100 with it. Answers are cached, so repeat questions cost
 fewer requests. A rate limit or a failed request becomes a warning, never an error.
 
-Set them in the shell before starting Kiro, so the server inherits them. In bash:
+Set only the ones you need, in the shell before starting Kiro, so the server
+inherits them. In bash:
 
 ```sh
+# Optional: let ask_history read GitHub pull requests and issues (read-only)
 export GITHUB_TOKEN="..."
+# Optional: GitHub Enterprise instead of github.com
 export HADES_GITHUB_API_URL="https://ghe.example.com/api/v3"
 export HADES_GITHUB_ENTERPRISE_TOKEN="..."
+# Optional: let Cerberus post reviews on your pull requests
 export HADES_GITHUB_WRITE_TOKEN="..."
 export HADES_GITHUB_ENTERPRISE_WRITE_TOKEN="..."
+# Optional: only if git is not on your PATH
 export HADES_GIT_PATH="/usr/bin/git"
+# Optional, off by default: let Summoning use a model you choose
 export HADES_LLM_BASE_URL="..."
 export HADES_LLM_API_KEY="..."
 export HADES_LLM_MODEL="..."
@@ -413,16 +438,22 @@ export HADES_LLM_MODEL="..."
 In PowerShell:
 
 ```powershell
+# Optional: let ask_history read GitHub pull requests and issues (read-only)
 $env:GITHUB_TOKEN = "..."
+# Optional: GitHub Enterprise instead of github.com
 $env:HADES_GITHUB_API_URL = "https://ghe.example.com/api/v3"
 $env:HADES_GITHUB_ENTERPRISE_TOKEN = "..."
+# Optional: let Cerberus post reviews on your pull requests
 $env:HADES_GITHUB_WRITE_TOKEN = "..."
 $env:HADES_GITHUB_ENTERPRISE_WRITE_TOKEN = "..."
+# Optional: only if git is not on your PATH
 $env:HADES_GIT_PATH = "C:\Program Files\Git\cmd\git.exe"
+# Optional, off by default: let Summoning use a model you choose
 $env:HADES_LLM_BASE_URL = "..."
 $env:HADES_LLM_API_KEY = "..."
 $env:HADES_LLM_MODEL = "..."
 ```
+
 Do not put values in `mcp.json`. A bad `HADES_GITHUB_API_URL` (not `https`, or with no path) is ignored with a warning. A partially set `HADES_LLM_*` group is treated
 as unset, with a warning naming the missing names.
 
@@ -448,7 +479,7 @@ Practical advice:
 
 ## Status
 
-Built (available today, covered by tests):
+Built (available now, covered by tests):
 
 - Judgment (`packages/engine/src/review`, `packages/mcp-server` tools `judge`,
   `submit_omens`, `judgment_report`): reviews uncommitted, staged, commit, range,
