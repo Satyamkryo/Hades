@@ -49,6 +49,7 @@ export function createProgressSink(
     if (slot.current !== undefined) {
       slot.current.lastProgress = message;
     }
+    recordSummonProgress(ctx, event);
     if (ctx.progressToken === undefined) return;
     void ctx
       .sendProgress(message, progress, total)
@@ -56,6 +57,38 @@ export function createProgressSink(
         log("error", `progress send failed: ${error instanceof Error ? error.message : String(error)}`),
       );
   };
+}
+
+function recordSummonProgress(ctx: ToolContext, event: ProgressEvent): void {
+  try {
+    switch (event.phase) {
+      case "scan":
+        ctx.activity.phase("scan", { commitsScanned: event.commitsScanned, candidates: event.candidates });
+        break;
+      case "baseline":
+        ctx.activity.phase("baseline");
+        break;
+      case "choose":
+        ctx.activity.phase("choose", { confirmation: event.confirmation });
+        break;
+      case "summon": {
+        const sha = event.sha.slice(0, 7);
+        if (event.state === "start") {
+          ctx.activity.phase("summon", { index: event.index, total: event.total, sha });
+          ctx.activity.peek(sha, "commit", "summoning");
+        } else {
+          ctx.activity.phase("summon", { index: event.index, total: event.total, sha, label: event.label });
+          ctx.activity.peek(sha, "commit", event.label);
+        }
+        break;
+      }
+      case "done":
+        ctx.activity.phase("done");
+        break;
+    }
+  } catch {
+    // Recording never fails the run.
+  }
 }
 
 function describeJudgment(event: JudgmentProgressEvent): string {
@@ -88,6 +121,7 @@ export function createJudgmentProgressSink(ctx: ToolContext): (event: JudgmentPr
     progress += 1;
     if (event.phase === "diff") total = 5 + Math.min(event.files, 20);
     if (event.phase === "history") total = 5 + event.total;
+    recordJudgmentProgress(ctx, event);
     if (ctx.progressToken === undefined) return;
     void ctx
       .sendProgress(describeJudgment(event), progress, total !== undefined ? Math.max(total, progress) : undefined)
@@ -95,6 +129,34 @@ export function createJudgmentProgressSink(ctx: ToolContext): (event: JudgmentPr
         log("error", `progress send failed: ${error instanceof Error ? error.message : String(error)}`),
       );
   };
+}
+
+function recordJudgmentProgress(ctx: ToolContext, event: JudgmentProgressEvent): void {
+  try {
+    switch (event.phase) {
+      case "target":
+        ctx.activity.phase("read-diff");
+        break;
+      case "diff":
+        ctx.activity.phase("sort", { files: event.files });
+        break;
+      case "context":
+        ctx.activity.phase("context");
+        break;
+      case "history":
+        ctx.activity.phase("history", { index: event.index, total: event.total, file: event.file });
+        ctx.activity.peek(event.file, "file", "history");
+        break;
+      case "pages":
+        ctx.activity.phase("brief", { pageCount: event.pageCount });
+        break;
+      case "done":
+        ctx.activity.phase("done");
+        break;
+    }
+  } catch {
+    // Recording never fails the call.
+  }
 }
 
 function describeWard(event: WardProgressEvent): string {
@@ -123,6 +185,7 @@ export function createWardProgressSink(ctx: ToolContext): (event: WardProgressEv
   return (event) => {
     progress += 1;
     const message = describeWard(event);
+    recordWardProgress(ctx, event);
     if (ctx.progressToken === undefined) return;
     void ctx
       .sendProgress(message, progress)
@@ -130,4 +193,34 @@ export function createWardProgressSink(ctx: ToolContext): (event: WardProgressEv
         log("error", `progress send failed: ${error instanceof Error ? error.message : String(error)}`),
       );
   };
+}
+
+function recordWardProgress(ctx: ToolContext, event: WardProgressEvent): void {
+  try {
+    switch (event.kind) {
+      case "snapshot":
+        ctx.activity.phase("snapshot", { files: event.files });
+        break;
+      case "scanner-start":
+        ctx.activity.phase("scanner", { scanner: event.scanner });
+        ctx.activity.peek(event.scanner, "scanner", "scanning");
+        break;
+      case "scanner-done":
+        ctx.activity.phase("scanner", { scanner: event.scanner, status: event.status, findings: event.findings });
+        ctx.activity.peek(event.scanner, "scanner", "scanning");
+        break;
+      case "download":
+        ctx.activity.phase("scanner", {
+          scanner: event.scanner,
+          bytes: event.bytes,
+          total: event.total,
+        });
+        break;
+      case "store":
+        ctx.activity.phase("store");
+        break;
+    }
+  } catch {
+    // Recording never fails the call.
+  }
 }

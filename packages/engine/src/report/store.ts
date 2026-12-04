@@ -111,7 +111,8 @@ async function sameBytes(a: string, b: string): Promise<boolean> {
 /**
  * Find the newest summoning report for a repo in `<hadesHome>/<repo-id>/reports/` and
  * in the old shared folder `<hadesHome>/reports/` (on a name in both folders the Repo folder
- * copy always wins; a legacy copy with different bytes is skipped with one warning). Legacy reports for this repo are moved first by `migrateLegacyReports`.
+ * copy always wins; a legacy copy with different bytes is skipped with one warning). Legacy reports for this repo are moved first by `migrateLegacyReports`, unless
+ * `migrate` is false (the dashboard's read-only views never move files).
  * Never changes a report's bytes or mtime; the only file operations are the legacy moves
  * in `migrateLegacyReports`.
  *
@@ -123,8 +124,9 @@ export async function findNewestReport<T extends { repo: string }>(
   repoRoot: string,
   hadesHome: string,
   schema: z.ZodType<T>,
+  opts: { migrate?: boolean } = {},
 ): Promise<{ report?: NewestReport<T>; warnings: string[] }> {
-  const warnings: string[] = [...(await migrateLegacyReports(hadesHome, repoRoot))];
+  const warnings: string[] = opts.migrate === false ? [] : [...(await migrateLegacyReports(hadesHome, repoRoot))];
   const folders: string[] = [];
   try {
     folders.push(repoReportsDir(hadesHome, repoRoot));
@@ -273,7 +275,7 @@ export type LatestReport =
  */
 export async function readLatestReport(
   repo: string,
-  deps: { hadesHome?: string } = {},
+  deps: { hadesHome?: string; migrate?: boolean } = {},
 ): Promise<LatestReport> {
   const hadesHome = deps.hadesHome ?? defaultHadesHome();
   const validated = await validateRepo(repo);
@@ -281,6 +283,7 @@ export async function readLatestReport(
     validated.repo,
     hadesHome,
     latestReportSchema,
+    { migrate: deps.migrate ?? true },
   );
   if (newest === undefined) {
     return { found: false, warnings };

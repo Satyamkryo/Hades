@@ -8,11 +8,12 @@ on the user's confirmation, and it posts nothing except a Cerberus review on the
 confirmation.
 
 Status: built today are Judgment, Summoning, Warding, the history tools (`summon`, `resurrect`,
-`resurrection_report`, `ask_history`, `rank_haunted`, `hades_guide`, `judge`,
+`resurrection_report`, `ask_history`, `rank_haunted`, `hades_guide`, `hades_dashboard`, `judge`,
 `submit_omens`, `judgment_report`, `ward`, `ward_report`), the Archive tools
-(`archive_preview`, `archive_write`, `archive_remove`) and the Cerberus tools
-(`cerberus_preview`, `cerberus_post`) through the MCP server.
-In this build, not built yet: the dashboard and Phantom. Later: GitLab, Bitbucket, Azure DevOps, the IDE extension, and API,
+(`archive_preview`, `archive_write`, `archive_remove`), the Cerberus tools
+(`cerberus_preview`, `cerberus_post`) and the dashboard (a read-only live monitor
+window with its Activity log) through the MCP server.
+In this build, not built yet: Phantom. Later: GitLab, Bitbucket, Azure DevOps, the IDE extension, and API,
 load, UX and penetration testing. User-facing text never describes an unbuilt feature as
 available.
 
@@ -37,7 +38,7 @@ Features:
   Write token per host (`HADES_GITHUB_WRITE_TOKEN` for github.com,
   `HADES_GITHUB_ENTERPRISE_WRITE_TOKEN` for Enterprise Server).
 
-Dashboard (in this build, not built yet): a live monitor in its own app window, opened by the MCP
+Dashboard (built): a live monitor in its own app window, opened by the MCP
 server on the first tool call: what Hades is doing, which files it reads, and its saved results.
 Read-only, with no AI of its own; Kiro does the reasoning.
 

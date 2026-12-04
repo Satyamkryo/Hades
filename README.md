@@ -5,7 +5,8 @@ code with cited history, Summoning proves which old bugs the current tests would
 miss, Warding scans code with security scanners, the Archive writes a steering
 file of the repo's bug history, and Cerberus posts a verdict to a pull request
 as a review. Phantom will cover UI tests.
-Built today are Judgment, Summoning, Warding, the Archive and Cerberus.
+Built today are Judgment, Summoning, Warding, the Archive, Cerberus and the
+dashboard.
 Judgment reads the diff of a change plus the history of each changed file, and
 checks findings written against that evidence. Summoning reads a repo's git
 history, finds past bug fixes, and replays each fix in a temporary copy running
@@ -27,6 +28,23 @@ an **Echo** is a quoted piece of history evidence. A **Warding** is one security
 scan; a **Finding** is one problem a scanner reported. **The Archive** is the
 two steering files of the repo's bug history (in this build, the Steering file
 only). A **Cerberus review** is one pull request review posted from a verdict.
+
+## Quick start (Windows)
+
+In PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/Satyamkryo/Hades/main/install.ps1 | iex
+```
+
+This checks for git and Node.js 20.3+, clones Hades into `~\Hades` (set
+`HADES_DIR` to choose another folder), builds it, and registers the server in
+your global Kiro config `~\.kiro\settings\mcp.json` (the old file is kept as
+`mcp.json.bak`). Restart Kiro afterwards. Run it again to update.
+
+On macOS or Linux, or to set things up by hand, follow
+[Build](#build) and [Register in Kiro](#register-in-kiro) below; both ways give
+the same result.
 
 ## Safety promises
 
@@ -80,6 +98,8 @@ only). A **Cerberus review** is one pull request review posted from a verdict.
 
 ## Build
 
+Manual install (optional if you used the Quick start):
+
 ```sh
 npm install
 npm run build
@@ -120,6 +140,7 @@ npm test
 | `cerberus_preview` | `judgmentId` | Preview the Cerberus review for a pull request verdict: the full request body, the Body Omens with reasons, the skipped Omens and a `previewId`. Posts nothing; show the whole Preview to the user and ask before posting. |
 | `cerberus_post` | `judgmentId`, `previewId`, `confirm` | Post one `COMMENT` review on the verdict's pull request. Needs the `previewId` from `cerberus_preview` and the user's yes: it rebuilds the Preview and sends exactly one POST of the Stored preview's body, or refuses when anything changed. Keep out of any auto-approve list. |
 | `hades_guide` | `name` | Return the Hades guide for a task (`judgment`, `warding`, `explain-line`, `history-question`, `summon-and-guard`, `archive`, `cerberus`). Call before starting a task. |
+| `hades_dashboard` | (none) | Open the Hades dashboard in its own window: a live monitor of what Hades is doing (the running tool, its steps, the files it reads) and the results it already saved (verdicts, Underworld reports, Warding reports, the Archive's Steering file, Cerberus reviews posted this session). Read-only; it never changes a repo or a result. |
 
 `repo` is always an absolute local path to a git repo. `file` is always repo-relative;
 absolute paths, `..` segments, and secret files are rejected before anything runs.
@@ -255,6 +276,42 @@ body. A second post after new Omens posts only the new ones.
 Every review has `event: "COMMENT"`. Suggested fixes are shown, never applied.
 Cerberus never edits or deletes a comment or review.
 
+## Dashboard
+
+The dashboard is a read-only live monitor in its own app window. It shows what
+Hades is doing right now (which tool runs, its steps, which files and commits
+it looks at) and the results Hades already saved (verdicts, Underworld reports,
+Warding reports, the Archive's Steering file, Cerberus reviews posted in this
+session). It has no chat and no AI of its own: Kiro does the reasoning, the
+dashboard only watches. It never writes Omens, never writes in a repo, runs no
+scanner, no test and no git command that changes anything.
+
+`HADES_DASHBOARD` controls it: `auto` (the default, also when unset or blank)
+opens the window once on the first tool call; `manual` serves it without
+opening; `off` starts no server and opens no window. Any other value behaves as
+`manual`. `hades_dashboard` reopens the window and returns the dashboard URL.
+
+Known limits: the session cookie is scoped to `127.0.0.1`, not to the port
+(browsers do not isolate cookies by port), so any other local service on
+`127.0.0.1` opened in the same browser profile could receive it. The dedicated
+app-window profile limits this.
+
+The Activity log (`~/.hades/activity/<session>.jsonl`) records one JSON object
+per line: which tool started and ended with its allowlisted inputs (repo-relative
+paths, short SHAs, pull request numbers, page and scanner names, counts of list
+inputs) and numeric result counts, progress steps, what is being looked at
+(paths and SHAs only), and capped warning and error lines. It never holds file
+content, diff text, commit message bodies, pull request, issue or review text,
+test output, scanner snippets, Omen text, tokens or keys, absolute paths, secret
+file paths, or the session token. Every event and every served response passes
+through the shared secret-redaction helper. The log rotates at 5 MB per file and
+keeps at most the newest 20 files; writing it never fails a tool call. The
+dashboard itself writes nothing in any repo and nothing in `~/.hades` except the
+Activity log (the browser profile folder is written by the browser).
+
+Redaction cannot guarantee that secrets in an unknown format are caught: do not
+claim the Activity log or the dashboard is secret-free.
+
 ## Known gap
 
 Hades removes known secrets and known key formats from what it
@@ -322,6 +379,7 @@ Hades needs no environment variables to run. These change what it can do:
 | `HADES_GITHUB_ENTERPRISE_TOKEN` | Token for the Enterprise host above. It is sent only to that API address, never to `github.com`. |
 | `HADES_GITHUB_WRITE_TOKEN` | Token for posting Cerberus reviews on `github.com`. It is sent only to `https://api.github.com`, in the `Authorization` header. Exact fine-grained permission: repository access to the one repo, "Pull requests: Read and write" (the host adds "Metadata: Read" itself), nothing else. |
 | `HADES_GITHUB_ENTERPRISE_WRITE_TOKEN` | Token for posting Cerberus reviews on the Enterprise host above. It is sent only to that API address, never to `github.com`. Same "Pull requests: Read and write" permission; where fine-grained tokens are unavailable, the classic `repo` scope is the fallback, with the warning that it gives much broader access. |
+| `HADES_DASHBOARD` | `auto` (the default, also when unset or blank), `manual`, or `off`. `auto` opens the dashboard window once on the first tool call; `manual` serves it without opening; `off` starts no dashboard server and opens no window (Activity events are still written). Any other value behaves as `manual`. |
 | `HADES_GIT_PATH` | Absolute path to the `git` program to use instead of `git` on your `PATH`. |
 | `HADES_OPENGREP_PATH`, `HADES_GITLEAKS_PATH`, `HADES_OSV_SCANNER_PATH` | Absolute path to the scanner program to use instead of the copy on `PATH` (must end in `.exe` on Windows). A scanner with none set and none on `PATH` is downloaded only when `HADES_AUTO_INSTALL=1` is set (see Warding). |
 | `HADES_OSV_MODE` | `online` (the default: package names and versions, never code, are sent to osv.dev; on a private repo that includes private or internal package names), `offline` (use your own local database), or `off` (OSV-Scanner is not run). |
@@ -431,11 +489,17 @@ Built (available today, covered by tests):
   GitHub (github.com and GitHub Enterprise Server) as one `COMMENT` review,
   placed on GitHub's own diff hunks, only on the user's confirmation through
   preview then `confirm`, with a separate Write token per host.
-- The MCP server (`packages/mcp-server`) with its sixteen tools in the table above.
+- The MCP server (`packages/mcp-server`) with its seventeen tools in the table above.
+- The dashboard (`packages/mcp-server/src/dashboard`): a read-only live monitor
+  in its own app window (Edge or Chrome in app mode with its own profile
+  folder), served from the MCP server on `127.0.0.1` only with a per-session
+  token. Seven screens (Live, Judgment & Omens, Underworld & Warding, Archive,
+  Cerberus, Phantom, Home) wired to the saved results plus a live activity
+  feed. No chat, no AI of its own; it writes only the Activity log.
 
 In this build, not built yet: engine verification of Suggested tests (running them
 against the code with and without the fix),
-Phantom, the dashboard (a live monitor window), GitLab and other
+Phantom, GitLab and other
 git hosts, the IDE extension, and API, load, UX, and penetration testing. Only the
 Built items above are available.
 

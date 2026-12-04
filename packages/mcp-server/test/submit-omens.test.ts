@@ -48,6 +48,7 @@ describe("submit_omens", () => {
       };
       expect(data.accepted).toMatchObject([{ index: 0, id: "o1", escapedSoul: false }]);
       expect(data.accepted[0]!.agentPrompt).toContain("Check b");
+      expect(data.accepted[0]!.agentPrompt).toMatch(/^Omens are Hades's review findings\./);
       expect(data.rejected.map((x) => [x.index, x.code])).toEqual([[1, "invalid-field"], [2, "invalid-field"]]);
       expect(data.counts.warning).toBe(1);
       expect(data.summaryStored).toBe(true);
@@ -55,6 +56,8 @@ describe("submit_omens", () => {
       const text = (result.content as { text: string }[])[0]!.text;
       expect(text).toContain("1 accepted, 2 rejected");
       expect(text).toContain("call submit_omens again with the same judgmentId");
+      expect(text).toContain("Hades verdict: what to do next.");
+      expect(text).toContain("Done means no critical Omens left.");
     } finally {
       await close();
     }

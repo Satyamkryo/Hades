@@ -10,6 +10,7 @@ import { registerArchiveRemove } from "./tools/archive-remove.js";
 import { registerArchiveWrite } from "./tools/archive-write.js";
 import { registerCerberusPost } from "./tools/cerberus-post.js";
 import { registerCerberusPreview } from "./tools/cerberus-preview.js";
+import { registerHadesDashboard } from "./tools/hades-dashboard.js";
 import { registerHadesGuide } from "./tools/hades-guide.js";
 import { registerJudge } from "./tools/judge.js";
 import { registerJudgmentReport } from "./tools/judgment-report.js";
@@ -45,6 +46,7 @@ export function createHadesServer(deps: Partial<ServerDeps> = {}): {
   registerAskHistory(server, resolved);
   registerRankHaunted(server, resolved);
   registerHadesGuide(server, resolved);
+  registerHadesDashboard(server, resolved);
   registerResurrect(server, resolved, slot);
   registerJudge(server, resolved, judgmentSlots, slot);
   registerSubmitOmens(server, resolved);
